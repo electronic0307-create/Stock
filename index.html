@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b14">
+<meta name="description" content="공포·탐욕지수, VIX, 나스닥100 20일선, 원/달러, 미 국채 10년물로 시장 온도를 읽고 반도체 밸류체인과 주요 지수를 한 화면에서 보는 시장 브리핑 대시보드.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>시장 관제탑 — 반도체·나스닥·매크로 브리핑</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1120'/%3E%3Cpath d='M16 42l10-12 8 7 14-19' stroke='%235eead4' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="brand" href="#market">
+      <div class="brand-mark" aria-hidden="true">▲</div>
+      <div class="brand-text">
+        <strong>시장 관제탑</strong>
+        <span>반도체 · 나스닥 · 매크로 브리핑</span>
+      </div>
+    </a>
+    <div class="top-meta">
+      <span class="dot-live" id="live-dot" aria-hidden="true"></span>
+      <div>
+        <div class="status-line" id="data-status">데이터 불러오는 중…</div>
+        <div class="status-sub" id="data-sub">market.json</div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="tape" aria-label="시장 요약">
+  <div class="wrap tape-inner" id="tape-inner"></div>
+</div>
+
+<nav class="tabs wrap" role="tablist" aria-label="화면 선택">
+  <button class="tab is-active" role="tab" aria-selected="true" aria-controls="tab-market" data-tab="market">① 시장 온도</button>
+  <button class="tab" role="tab" aria-selected="false" aria-controls="tab-semi" data-tab="semi">② 반도체 · 지수</button>
+</nav>
+
+<main class="wrap">
+
+  <!-- ============================================================ 시장 온도 -->
+  <section class="panel-tab" id="tab-market" role="tabpanel" aria-labelledby="tab-market">
+
+    <div class="banner" id="banner" hidden></div>
+
+    <section class="hero" id="hero" data-state="hold" aria-live="polite">
+      <div class="hero-head">
+        <div class="lamp" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="hero-copy">
+          <div class="hero-kicker">시장 온도 · 5개 지표 종합</div>
+          <h2 id="verdict">–</h2>
+          <p id="verdict-sub">데이터를 기다리는 중입니다.</p>
+        </div>
+        <div class="hero-stats" id="hero-stats"></div>
+      </div>
+      <ul class="reasons" id="reasons"></ul>
+      <div class="hero-foot" id="hero-foot"></div>
+    </section>
+
+    <h3 class="sec-title">매크로 5대 지표 <span class="hint">값 · 해석 구간 · 데이터 출처</span></h3>
+    <div class="cards" id="macro-cards"></div>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h3>나스닥100 기술적 위치</h3>
+        <span class="hint" id="trend-hint">20일선 · 60일선 · 볼린저 · RSI</span>
+      </div>
+      <div id="trend-body"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h3>경제 캘린더</h3>
+        <span class="hint">TradingView 무료 위젯 · FOMC·CPI·금통위 일정</span>
+      </div>
+      <div class="tv-frame tv-frame--wide" data-tv="calendar" style="height:430px"></div>
+    </section>
+
+    <section class="panel disclaimer" style="margin-top:14px">
+      <b>이 화면이 말하는 것 / 말하지 않는 것.</b> 시장 온도는 공포·탐욕지수, VIX, 나스닥100의 20일선 위치, 원/달러 5일 변화,
+      미 국채 10년물 금리의 다섯 가지를 각각 <b>위험선호(+1) / 중립(0) / 위험회피(−1)</b>로 채점해 합산한 값입니다.
+      투자 판단을 대신하지 않으며, 매수·매도 의견이 아닙니다. 수치는 30분 주기 배치로 갱신되는 지연 데이터이고
+      실시간 호가·체결은 제공하지 않습니다. 출처: Yahoo Finance(지연), CNN 공포·탐욕(비공식 JSON), Alternative.me,
+      미 재무부, 한국은행. 계좌·보유 종목·개인 기록은 이 사이트에 없습니다.
+    </section>
+  </section>
+
+  <!-- ============================================================ 반도체·지수 -->
+  <section class="panel-tab" id="tab-semi" role="tabpanel" aria-labelledby="tab-semi" hidden>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h3>미국 티커 테이프</h3>
+        <span class="hint">TradingView 무료 위젯 · 지수(NDX·VIX·US10Y)는 위젯 무료 범위에서 값이 비어 ETF·종목으로 대체</span>
+      </div>
+      <div class="tv-frame" data-tv="tape" style="height:78px"></div>
+    </section>
+
+    <div class="two-col wide-left" style="margin-top:14px">
+      <section class="panel chart-panel">
+        <div class="panel-head">
+          <h3>일봉 차트</h3>
+          <div class="chips" id="chart-tabs" role="tablist" aria-label="차트 종목"></div>
+        </div>
+        <div class="chart" id="chart" role="img" aria-label="일봉 차트"></div>
+        <div class="rsi-chart" id="rsi-chart" role="img" aria-label="RSI14"></div>
+        <div class="chart-legend" id="chart-legend"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h3>미국 차트</h3>
+          <div class="chips" id="us-chart-tabs" role="tablist" aria-label="미국 차트 종목"></div>
+        </div>
+        <div class="tv-frame" data-tv="uschart" style="height:360px"></div>
+        <p class="hint" style="margin:8px 2px 0;font-size:11px;color:var(--muted-2)">
+          QQQ·SOXX·NVDA는 무료 위젯에서 정상 표시됩니다. 나스닥100 지수 자체는 위젯에서 "TradingView에서만 제공" 안내가 떠 ETF로 대체했습니다.
+        </p>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h3>반도체 밸류체인 <span class="muted" style="font-size:11.5px;font-weight:500">15종목</span></h3>
+        <span class="hint" id="semi-count"></span>
+      </div>
+      <div class="chips" id="semi-filters" style="margin-bottom:10px"></div>
+      <div class="table-wrap">
+        <table class="tbl" id="semi-table">
+          <thead>
+            <tr>
+              <th data-key="name">종목</th>
+              <th class="num" data-key="last">현재가</th>
+              <th class="num" data-key="chg_pct">등락률</th>
+              <th class="num" data-key="rsi14">RSI14</th>
+              <th class="num" data-key="gap20_pct">20일선 괴리</th>
+              <th class="num" data-key="bb_pos">볼린저 위치</th>
+              <th class="num" data-key="vol_ratio">거래량</th>
+              <th class="num" data-key="anomaly">이상징후</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h3>주요 지수 · ETF</h3>
+        <span class="hint">나스닥100 · S&amp;P500 · 필라델피아 반도체 · 코스피 · 코스닥 · 국내 ETF</span>
+      </div>
+      <div class="table-wrap">
+        <table class="tbl" id="index-table">
+          <thead>
+            <tr>
+              <th data-key="name">지수</th>
+              <th class="num" data-key="last">현재가</th>
+              <th class="num" data-key="chg_pct">등락률</th>
+              <th class="num" data-key="rsi14">RSI14</th>
+              <th class="num" data-key="gap20_pct">20일선 괴리</th>
+              <th class="num" data-key="bb_pos">볼린저 위치</th>
+              <th class="num" data-key="high_52w_gap_pct">52주 고점 대비</th>
+              <th class="num" data-key="anomaly">이상징후</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h3>S&amp;P500 섹터 히트맵</h3>
+        <span class="hint">TradingView 무료 위젯 · 오늘 돈이 도는 섹터</span>
+      </div>
+      <div class="tv-frame tv-frame--wide" data-tv="heatmap" style="height:460px"></div>
+    </section>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>시장 관제탑 · GitHub Pages 정적 사이트 · 30분마다 배치 갱신</span>
+    <span>투자 판단의 최종 책임은 이용자에게 있습니다. 값은 지연 데이터이며 매매 권유가 아닙니다.</span>
+  </div>
+</footer>
+
+<noscript><div class="wrap" style="padding:20px">이 화면은 JavaScript가 필요합니다.</div></noscript>
+<script src="vendor/lightweight-charts.standalone.production.js"></script>
+<script src="assets/app.js" defer></script>
+</body>
+</html>
