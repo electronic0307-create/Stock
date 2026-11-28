@@ -178,13 +178,13 @@
     return `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.7l1.93 3.91 4.32.63-3.13 3.05.74 4.3L8 11.55l-3.86 2.04.74-4.3L1.75 6.24l4.32-.63L8 1.7z" ${on ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"'}></path></svg>`;
   }
 
-  function sparkline(values, tone) {
+  function sparkline(values, tone, clsName) {
     if (!values || values.length < 2) return '';
     const w = 120, h = 34;
     const step = w / (values.length - 1);
     const pts = values.map((v, i) =>
       `${(i * step).toFixed(2)},${(h - 2 - (clamp(v, 0, 100) / 100) * (h - 6)).toFixed(2)}`).join(' ');
-    return `<svg class="flow__spark ${tone}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+    return `<svg class="${clsName || 'flow__spark'} ${tone}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
       <polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.4"
         stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"></polyline>
     </svg>`;
@@ -195,8 +195,10 @@
      ================================================================== */
   const TAPE = [
     { code: 'SPX', key: 'spx', name: 'S&P 500', badge: 'S&P' },
+    { code: 'ES', key: 'es_f', name: 'S&P500 선물', badge: 'ES' },
     { code: 'NDX', key: 'ndx', name: '나스닥100', badge: 'NDX' },
-    { code: 'SOX', key: 'sox', name: '필라델피아 반도체', badge: 'SOX' },
+    { code: 'NQ', key: 'nq_f', name: '나스닥100 선물', badge: 'NQ' },
+    { code: 'SOX', key: 'sox', name: '필라 반도체', badge: 'SOX' },
     { code: 'KOSPI', key: 'kospi', name: '코스피', badge: 'KOSPI' },
     { code: 'KOSDAQ', key: 'kosdaq', name: '코스닥', badge: 'KOSDAQ' },
     { code: 'USDKRW', key: null, name: '원/달러', badge: 'KRW' },
@@ -336,7 +338,7 @@
     $('#temp-cells').innerHTML = rows.map((r) =>
       `<i class="${r.tone > 0 ? 'tone-up' : r.tone < 0 ? 'tone-down' : 'tone-flat'}"></i>`).join('');
     $('#temp-note').textContent = rows.length
-      ? `위험선호 ${t.risk_on || 0} · 중립 ${t.neutral || 0} · 위험회피 ${t.risk_off || 0} · ${rows.length}개 지표`
+      ? `위험선호 ${t.risk_on || 0} · 중립 ${t.neutral || 0} · 위험회피 ${t.risk_off || 0} · ${rows.length}개 지표로 채점`
       : '–';
 
     const items = [];
@@ -412,6 +414,41 @@
       });
     }
 
+    const cred = d.macro_credit || {};
+    if (cred.hy_oas && cred.hy_oas.value != null) {
+      const h = cred.hy_oas;
+      const v = Number(h.value);
+      const lag = h.lag_days != null && h.lag_days >= 3 ? ` · ${h.lag_days}일 지연` : '';
+      items.push({
+        name: '하이일드 스프레드',
+        value: v.toFixed(2),
+        unit: '%',
+        state: v < 3.5 ? '안정' : v < 4.5 ? '보통' : '경계',
+        tone: v < 3.5 ? 'up' : v > 4.5 ? 'down' : 'flat',
+        pos: clamp(((v - 2) / 6) * 100, 0, 100),
+        marks: [25, 41.7],
+        lo: '2%',
+        hi: '8%',
+        sub: h.chg_1m_bp != null ? `1개월 ${signed(h.chg_1m_bp, 0)}bp` : md(h.as_of) + lag,
+      });
+    }
+    if (cred.put_call && cred.put_call.total != null) {
+      const p = cred.put_call;
+      const v = Number(p.total);
+      items.push({
+        name: 'Put/Call 비율',
+        value: v.toFixed(2),
+        unit: '',
+        state: v >= 1.0 ? '공포 우위' : v >= 0.8 ? '중립' : '낙관 우위',
+        tone: v >= 1.0 ? 'down' : v < 0.8 ? 'up' : 'flat',
+        pos: clamp(((v - 0.5) / 0.9) * 100, 0, 100),
+        marks: [33.3, 55.6],
+        lo: '0.5 낙관',
+        hi: '1.4 공포',
+        sub: [p.equity != null ? `주식 ${Number(p.equity).toFixed(2)}` : null, md(p.as_of)].filter(Boolean).join(' · '),
+      });
+    }
+
     $('#breadth').innerHTML = items.map((it) => {
       let fill;
       if (it.center != null) {
@@ -428,11 +465,151 @@
           <span class="breadth__name">${esc(it.name)}</span>
           <span class="breadth__state ${it.tone === 'up' ? 'up' : it.tone === 'down' ? 'down' : 'flat'}">${esc(it.state)}</span>
         </div>
-        <p class="breadth__value">${it.value}${it.unit ? `<small>${esc(it.unit)}</small>` : ''}</p>
+        <p class="breadth__value">${it.value}${it.unit ? `<small>${esc(it.unit)}</small>` : ''}${it.sub ? `<em>${esc(it.sub)}</em>` : ''}</p>
         <div class="breadth__bar">${fill}${marks}</div>
         <div class="breadth__scale"><span>${esc(it.lo)}</span><span>${esc(it.hi)}</span></div>
       </div>`;
     }).join('');
+  }
+
+  /* ------------------------------------------------ 국내 대기 자금 (예탁금) */
+  function renderLiquidity() {
+    const d = state.data;
+    const box = $('#liq');
+    const meta = $('#liq-meta');
+    if (!box) return;
+    const k = d.kr_liquidity;
+    if (!k || !(k.items || []).length) {
+      box.innerHTML = '<p class="signals__empty">국내 대기 자금을 불러오지 못했습니다. (금융투자협회 통계 응답 없음)</p>';
+      if (meta) meta.textContent = '';
+      return;
+    }
+    box.innerHTML = k.items.map((it) => {
+      const isPp = it.unit === '%';
+      const delta = isPp
+        ? signed(it.chg, 1) + '%p'
+        : signed(it.chg, 1) + '조';
+      const tone = cls(it.chg);
+      const pctTxt = !isPp && it.chg_pct != null ? ` (${pct(it.chg_pct)})` : '';
+      return `<article class="liq__cell">
+        <div class="liq__top"><span class="liq__name">${esc(it.label)}</span><span class="liq__unit">${esc(it.unit)}</span></div>
+        <p class="liq__val">${fmt(it.value, it.digits)}<span class="liq__chg ${tone}">${delta}${pctTxt}</span></p>
+        ${sparkline(it.spark, tone, 'liq__spark')}
+        <p class="liq__note">${esc(it.desc || '')}</p>
+      </article>`;
+    }).join('');
+    if (meta) meta.textContent = `${md(k.as_of)} 기준 · 60일 흐름`;
+  }
+
+  /* ------------------------------------------------------- 메모리 현물가 */
+  function memRows(rows) {
+    let group = null;
+    return rows.map((r) => {
+      const head = r.group && r.group !== group ? `<div class="mem__group">${esc(r.group)}</div>` : '';
+      group = r.group;
+      return head + `<div class="mem__row">
+        <span class="mem__name">${esc(r.item)}</span>
+        <b class="mem__price">${Number(r.price).toFixed(3)}</b>
+        <span class="mem__chg ${r.chg_pct == null ? 'flat' : cls(r.chg_pct)}">${r.chg_pct == null ? '–' : pct(r.chg_pct)}</span>
+      </div>`;
+    }).join('');
+  }
+
+  function renderMemorySpot() {
+    const d = state.data;
+    const dramBox = $('#mem-dram');
+    const nandBox = $('#mem-nand');
+    const meta = $('#mem-meta');
+    if (!dramBox || !nandBox) return;
+    const m = d.memory_spot;
+    if (!m || !(m.dram || []).length) {
+      dramBox.innerHTML = '<p class="signals__empty">현물가를 불러오지 못했습니다. (DRAMeXchange 공개분 응답 없음)</p>';
+      nandBox.innerHTML = '';
+      if (meta) meta.textContent = '';
+      return;
+    }
+    const head = `<div class="mem__row mem__row--head"><span class="mem__name">항목</span><span class="mem__price">현물가</span><span class="mem__chg">전일</span></div>`;
+    dramBox.innerHTML = `<p class="mem__title">DRAM <small>USD · ${md(m.as_of)} 기준</small></p>${head}${memRows(m.dram)}`;
+
+    const nand = m.nand || {};
+    const keep = (nand.items || []).filter((r) => r.group !== 'MicroSD');
+    if (keep.length) {
+      const stale = keep.every((r) => r.stale);
+      nandBox.innerHTML = `<p class="mem__title">NAND <small>USD · ${md(nand.as_of)} 기준${stale ? ' · 갱신 지연' : ''}</small></p>${head}${memRows(keep)}`;
+    } else {
+      nandBox.innerHTML = '';
+    }
+    if (meta) meta.textContent = `DRAMeXchange · 전일 대비`;
+  }
+
+  /* --------------------------------------------------- 미국 반도체 내부자 */
+  function sharesTxt(n) {
+    if (n == null) return '';
+    if (n >= 10000) return (n / 10000).toFixed(1) + '만주';
+    return fmt(n, 0) + '주';
+  }
+
+  function moneyTxt(v) {
+    if (v == null) return '–';
+    const a = Math.abs(v);
+    const sign = v > 0 ? '+' : v < 0 ? '-' : '';
+    if (a >= 1e6) return sign + '$' + (a / 1e6).toFixed(1) + 'M';
+    if (a >= 1e3) return sign + '$' + Math.round(a / 1e3) + 'K';
+    return sign + '$' + fmt(a, 0);
+  }
+
+  function renderInsiders() {
+    const d = state.data;
+    const box = $('#insider');
+    const meta = $('#ins-meta');
+    if (!box) return;
+    const k = d.insider;
+    if (!k || !(k.items || []).length) {
+      box.innerHTML = '<p class="signals__empty">내부자 공시를 불러오지 못했습니다. (SEC EDGAR 응답 없음)</p>';
+      if (meta) meta.textContent = '';
+      return;
+    }
+    const rows = k.items.slice().sort((a, b) => (a.net_value || 0) - (b.net_value || 0));
+    const cell = (n, shares, tone) => (n
+      ? `<span class="ins__cell ${tone}">${n}건<small>${sharesTxt(shares)}</small></span>`
+      : '<span class="ins__cell flat">–</span>');
+    box.innerHTML = `<div class="ins__row ins__row--head">
+        <span class="ins__name">종목</span><span class="ins__cell">장내 매수</span>
+        <span class="ins__cell">장내 매도</span><span class="ins__cell">순액</span><span class="ins__date">최근</span>
+      </div>` + rows.map((it) => `<div class="ins__row">
+        <span class="ins__name">${esc(it.name)}<small>${esc(it.code)}</small></span>
+        ${cell(it.buys, it.buy_shares, 'up')}
+        ${cell(it.sells, it.sell_shares, 'down')}
+        <span class="ins__cell ins__net ${cls(it.net_value)}">${moneyTxt(it.net_value)}</span>
+        <span class="ins__date">${md(it.last_date)}</span>
+      </div>`).join('');
+    if (meta) meta.textContent = `최근 ${k.window_days}일 · SEC Form 4`;
+  }
+
+  /* --------------------------------------------------- 52주 고점 대비 낙폭 */
+  function renderDrawdown() {
+    const d = state.data;
+    const box = $('#drawdown');
+    const meta = $('#dd-meta');
+    if (!box) return;
+    const k = d.drawdown;
+    if (!k || !(k.rows || []).length) {
+      box.innerHTML = '<p class="signals__empty">낙폭을 계산할 종가가 없습니다.</p>';
+      if (meta) meta.textContent = '';
+      return;
+    }
+    const rows = k.rows;
+    const worst = Math.max(...rows.map((r) => Math.abs(r.dd_pct)), 10);
+    box.innerHTML = `<div class="dd__row dd__row--head">
+        <span class="dd__name">종목</span><span class="dd__track"></span>
+        <span class="dd__val">고점 대비</span><span class="dd__rec">회복 시</span>
+      </div>` + rows.map((r) => `<div class="dd__row">
+        <span class="dd__name">${esc(r.name)}<small>${esc(r.group)}</small></span>
+        <span class="dd__track"><i style="width:${(Math.abs(r.dd_pct) / worst * 100).toFixed(1)}%"></i></span>
+        <span class="dd__val ${cls(r.dd_pct)}">${Number(r.dd_pct).toFixed(1)}%</span>
+        <span class="dd__rec">+${Number(r.recover_pct).toFixed(0)}%</span>
+      </div>`).join('');
+    if (meta) meta.textContent = `${md(k.as_of)} 종가 · ${k.count}종목 중 상위 ${rows.length}`;
   }
 
   function renderBriefing() {
@@ -1363,13 +1540,17 @@
     renderHomeHead();
     renderTape();
     renderPulse();
+    renderLiquidity();
     renderBriefing();
     renderFlows();
     renderNews();
     renderSemiHead();
     renderEarnings();
+    renderMemorySpot();
+    renderInsiders();
     renderKrFlows();
     renderSectors();
+    renderDrawdown();
     renderSignals();
     renderTable();
     renderChartChips();

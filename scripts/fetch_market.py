@@ -25,6 +25,7 @@ import json
 import math
 import os
 import re
+import socket
 import sys
 import time
 import xml.etree.ElementTree as ET
@@ -105,6 +106,14 @@ GROUP_LABEL = {
     "accelerator": "AI 가속기",
 }
 
+# 지수 선물 2종 — 현물 지수와 따로 담아 마켓 홈 알약·차트에 연결한다(24시간 거래, 일봉은 정산가)
+FUTURE_DEFS: List[Dict[str, str]] = [
+    {"sym": "NQ=F", "name": "나스닥100 선물", "short": "NQ", "market": "CME", "group": "future",
+     "desc": "E-mini Nasdaq 100"},
+    {"sym": "ES=F", "name": "S&P500 선물", "short": "ES", "market": "CME", "group": "future",
+     "desc": "E-mini S&P 500"},
+]
+
 # 차트용 시계열(일봉) — 약 120봉
 CHART_SETS: List[Tuple[str, str, str]] = [
     ("005930", "005930.KS", "삼성전자"),
@@ -121,6 +130,8 @@ CHART_SETS: List[Tuple[str, str, str]] = [
     ("MU", "MU", "마이크론"),
     ("TSM", "TSM", "TSMC"),
     ("AMD", "AMD", "AMD"),
+    ("NQ", "NQ=F", "나스닥100 선물"),
+    ("ES", "ES=F", "S&P500 선물"),
 ]
 
 # 실적 발표 예정일·직전 EPS 서프라이즈를 조회할 종목 (실제 조회값만 담는다)
@@ -142,6 +153,33 @@ KR_FLOW_STOCKS: List[Dict[str, str]] = [
     {"code": "000660", "name": "SK하이닉스"},
     {"code": "042700", "name": "한미반도체"},
 ]
+
+# 국내 증시 대기 자금 — 금융투자협회 통계(공공데이터포털)를 공개 API로 보여주는 maedong.kr
+KR_LIQUIDITY_SERIES: List[Dict[str, Any]] = [
+    {"key": "deposit", "label": "투자자 예탁금", "unit": "조원", "digits": 1,
+     "desc": "증권 계좌에 들어와 있는 대기 자금"},
+    {"key": "credit_loan", "label": "신용융자 잔고", "unit": "조원", "digits": 1,
+     "desc": "빚을 내서 산 주식 잔고"},
+    {"key": "stock_loan", "label": "예탁증권담보융자", "unit": "조원", "digits": 1,
+     "desc": "주식을 담보로 받은 대출"},
+    {"key": "forced_sale", "label": "미수금 반대매매 비중", "unit": "%", "digits": 1,
+     "desc": "미수금 대비 강제 처분 비중"},
+]
+
+# 미국 반도체 내부자 매매(SEC Form 4) — 미국 발행사만. TSM·ASML은 외국 민간 발행사라
+# Form 4 의무가 없거나 공시 통화가 달라 금액을 섞을 수 없으므로 넣지 않는다.
+INSIDER_DEFS: List[Dict[str, str]] = [
+    {"code": "NVDA", "name": "NVIDIA"},
+    {"code": "AMD", "name": "AMD"},
+    {"code": "MU", "name": "마이크론"},
+    {"code": "AVGO", "name": "브로드컴"},
+    {"code": "LRCX", "name": "램리서치"},
+    {"code": "AMAT", "name": "어플라이드"},
+    {"code": "KLAC", "name": "KLA"},
+    {"code": "INTC", "name": "인텔"},
+]
+INSIDER_WINDOW_DAYS = 60
+INSIDER_MAX_FILINGS = 10  # 종목당 최근 Form 4 최대 건수(요청 수 제한)
 
 # 글로벌 자산 8종 (자산 배분·머니 무브 파악용)
 MONEY_FLOW: List[Dict[str, Any]] = [
@@ -264,6 +302,7 @@ def series_stats(closes: List[float], volumes: List[float]) -> Dict[str, Any]:
     return {
         "high20": round(max(w20), 4) if w20 else None,
         "low20": round(min(w20), 4) if w20 else None,
+        "high_52w": round(hi52, 4) if hi52 else None,
         "last": round(last, 4),
         "prev": round(prev, 4),
         "chg_pct": round(chg_pct, 2),
@@ -809,6 +848,402 @@ def fetch_kr_flows(trade_dates: List[str]) -> Tuple[Optional[Dict[str, Any]], Li
 
 
 # ---------------------------------------------------------------------------
+# 4-c. 신용·유동성 지표 (메모리 현물가 · 국내 대기 자금 · 하이일드/Put-Call · 내부자)
+# ---------------------------------------------------------------------------
+
+def http_text(url: str, headers: Optional[Dict[str, str]] = None, timeout: int = 25) -> str:
+    """HTML/CSV/XML 텍스트. IPv6 경로가 막힌 환경이면 IPv4로 한 번 더 시도한다."""
+    hdrs = {**{"User-Agent": UA}, **(headers or {})}
+    try:
+        r = requests.get(url, headers=hdrs, timeout=timeout)
+        r.raise_for_status()
+        return r.text
+    except Exception:
+        orig = socket.getaddrinfo
+
+        def ipv4_only(host, port, family=0, type=0, proto=0, flags=0):
+            return orig(host, port, socket.AF_INET, type, proto, flags)
+
+        socket.getaddrinfo = ipv4_only  # type: ignore[assignment]
+        try:
+            r = requests.get(url, headers=hdrs, timeout=timeout)
+            r.raise_for_status()
+            return r.text
+        finally:
+            socket.getaddrinfo = orig  # type: ignore[assignment]
+
+
+def _table_rows(seg: str) -> List[Dict[str, Any]]:
+    """stockhub 반도체 페이지의 현물가 표(항목·가격·전일대비)를 행 단위로 읽는다."""
+    out: List[Dict[str, Any]] = []
+    group = None
+    for cells in re.findall(r"<tr[^>]*>((?:\s*<td[^>]*>.*?</td>\s*)+)\s*</tr>", seg, re.S):
+        tds = re.findall(r"<td([^>]*)>(.*?)</td>", cells, re.S)
+        if len(tds) == 1:  # DDR5 · DDR4 · TLC 같은 묶음 머리글
+            group = re.sub(r"<[^>]+>", "", tds[0][1]).strip()
+            continue
+        if len(tds) < 3:
+            continue
+        item = re.sub(r"<[^>]+>", "", tds[0][1]).strip()
+        pm = re.search(r"\$<!-- -->([\d.]+)", tds[1][1])
+        if not item or not pm:
+            continue
+        price = float(pm.group(1))
+        attrs3, body3 = tds[2]
+        tm = re.search(r"vs (\d{4}-\d{2}-\d{2}): \$([\d.]+)", attrs3 + body3)
+        cm = re.search(r"([+-][\d.]+)%", body3)
+        prev = float(tm.group(2)) if tm else None
+        chg = round((price / prev - 1) * 100, 2) if prev else (float(cm.group(1)) if cm else None)
+        out.append({
+            "group": group,
+            "item": item,
+            "price": price,
+            "prev": prev,
+            "prev_date": tm.group(1) if tm else None,
+            "chg_pct": chg,
+            "stale": "Data is stale" in attrs3,
+        })
+    return out
+
+
+def fetch_memory_spot() -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    """DRAM·NAND 현물가(DRAMeXchange 공개분). stockhub.kr 의 공개 표에서 직접 읽는다."""
+    url = "https://stockhub.kr/en/semiconductor"
+    try:
+        h = http_text(url, {"Accept-Language": "en-US,en;q=0.9"}, timeout=25)
+    except Exception as e:
+        return None, f"메모리 현물가 실패: {type(e).__name__}: {e}"
+
+    i_dram = h.find("DRAM Spot Prices")
+    i_nand = h.find("NAND Flash Spot Prices</h2>")
+    if i_dram < 0:
+        return None, "메모리 현물가 표를 찾지 못함(페이지 구조 변경?)"
+    if i_nand < 0:
+        i_nand = len(h)
+    dram_html, nand_html = h[i_dram:i_nand], h[i_nand:]
+
+    def meta(seg: str) -> Tuple[Optional[str], Optional[str]]:
+        m = re.search(r"As of:<!-- -->\s*<!-- -->(\d{4}-\d{2}-\d{2})<span[^>]*>\(<!-- -->source "
+                      r"(\d{4}-\d{2}-\d{2}) · DRAMeXchange", seg)
+        return (m.group(2), m.group(1)) if m else (None, None)  # (자료 기준일, 페이지 기준일)
+
+    dram_src, dram_page = meta(dram_html)
+    nand_src, nand_page = meta(nand_html)
+    dram = _table_rows(dram_html)
+    nand = _table_rows(nand_html)
+    if not dram and not nand:
+        return None, "현물가 행을 찾지 못함"
+
+    return {
+        "as_of": dram_src,
+        "page_as_of": dram_page,
+        "source": "DRAMeXchange (stockhub.kr 경유)",
+        "url": url,
+        "unit": "USD",
+        "dram": dram,
+        "nand": {"as_of": nand_src, "page_as_of": nand_page, "items": nand},
+        "note": "현물가(spot)이며 고정거래가가 아니다. 전일 대비는 직전 발표일 기준.",
+    }, None
+
+
+def fetch_kr_liquidity() -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    """투자자 예탁금·신용융자·반대매매 비중 — 금융투자협회 통계 공개 API(maedong.kr)."""
+    items: List[Dict[str, Any]] = []
+    errs: List[str] = []
+    for s in KR_LIQUIDITY_SERIES:
+        try:
+            j = http_json(f"https://maedong.kr/api/v1/macro/{s['key']}", timeout=20)
+            rows = [(str(r.get("date")), float(r.get("value")))
+                    for r in (j.get("rows") or [])
+                    if r.get("date") and r.get("value") is not None]
+            if len(rows) < 2:
+                errs.append(f"{s['label']} 관측값 부족")
+                continue
+            (d1, v1), (d0, v0) = rows[-1], rows[-2]
+            items.append({
+                "key": s["key"],
+                "label": s["label"],
+                "unit": s["unit"],
+                "digits": s["digits"],
+                "desc": s["desc"],
+                "value": round(v1, 2),
+                "as_of": d1,
+                "prev": round(v0, 2),
+                "prev_date": d0,
+                "chg": round(v1 - v0, 2),
+                "chg_pct": round((v1 / v0 - 1) * 100, 2) if v0 else None,
+                "spark": sparkline([v for _, v in rows[-60:]]),
+            })
+        except Exception as e:
+            errs.append(f"{s['label']} 실패: {type(e).__name__}")
+    if not items:
+        return None, "; ".join(errs) or "국내 대기 자금 응답 없음"
+    return {
+        "as_of": max(i["as_of"] for i in items),
+        "source": "금융투자협회 통계 · 공공데이터포털 (maedong.kr 공개 API)",
+        "items": items,
+        "note": "협회 통계는 1~2영업일 늦게 확정된다.",
+    }, ("; ".join(errs) if errs else None)
+
+
+def _fred_csv(series_id: str) -> List[Tuple[str, float]]:
+    txt = http_text(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}", timeout=15)
+    out: List[Tuple[str, float]] = []
+    for row in list(csv.reader(io.StringIO(txt)))[1:]:
+        if len(row) < 2 or not row[0].strip():
+            continue
+        v = row[1].strip()
+        if v in ("", "."):
+            continue
+        try:
+            out.append((row[0].strip(), float(v)))
+        except ValueError:
+            continue
+    return out
+
+
+def _hy_from_fred(obs: List[Tuple[str, float]], source: str,
+                  today: Optional[date] = None) -> Dict[str, Any]:
+    obs = sorted(obs, key=lambda x: x[0])
+    d1, v1 = obs[-1]
+    cutoff = (datetime.strptime(d1, "%Y-%m-%d").date() - timedelta(days=30)).isoformat()
+    back = [o for o in obs if o[0] <= cutoff]
+    d0, v0 = (back[-1] if back else (None, None))
+    today = today or datetime.now(KST).date()
+    lag = (today - datetime.strptime(d1, "%Y-%m-%d").date()).days
+    return {
+        "value": round(v1, 2),
+        "as_of": d1,
+        "prev_1m": round(v0, 2) if v0 is not None else None,
+        "prev_1m_date": d0,
+        "chg_1m_bp": round((v1 - v0) * 100, 1) if v0 is not None else None,
+        "lag_days": lag,
+        "source": source,
+    }
+
+
+def fetch_hy_oas(key: Optional[str]) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    """미국 하이일드 스프레드(ICE BofA HY OAS). FRED → 공개 요약 순서로 시도."""
+    errs: List[str] = []
+    if key:
+        try:
+            j = http_json("https://api.stlouisfed.org/fred/series/observations"
+                          f"?series_id=BAMLH0A0HYM2&api_key={key}&file_type=json"
+                          "&sort_order=desc&limit=80")
+            obs = [(o["date"], float(o["value"])) for o in j.get("observations", [])
+                   if o.get("value") not in (".", None)]
+            if obs:
+                return _hy_from_fred(obs, "FRED BAMLH0A0HYM2"), None
+            errs.append("FRED API 관측값 없음")
+        except Exception as e:
+            errs.append(f"FRED API 실패: {type(e).__name__}")
+    try:
+        obs = _fred_csv("BAMLH0A0HYM2")
+        if obs:
+            return _hy_from_fred(obs, "FRED BAMLH0A0HYM2 (CSV)"), None
+        errs.append("FRED CSV 비어 있음")
+    except Exception as e:
+        errs.append(f"FRED CSV 실패: {type(e).__name__}")
+
+    # 마지막 보루: 공개 요약 페이지(하루 1회 갱신, 1개월 변화는 제공하지 않음)
+    try:
+        h = http_text("https://thestockcheck.com/pulse", timeout=30)
+        i = h.find("Junk-bond spread")
+        seg = h[i:i + 900] if i >= 0 else ""
+        m = re.search(r"<strong>([\d.]+)%</strong>", seg)
+        dm = re.search(r"as of<!-- -->\s*<!-- -->([A-Z][a-z]{2}) (\d{1,2}), (\d{4})", seg)
+        if m and dm:
+            dt = datetime.strptime(f"{dm.group(1)} {dm.group(2)} {dm.group(3)}", "%b %d %Y").date()
+            return {
+                "value": float(m.group(1)),
+                "as_of": dt.isoformat(),
+                "prev_1m": None,
+                "prev_1m_date": None,
+                "chg_1m_bp": None,
+                "lag_days": (datetime.now(KST).date() - dt).days,
+                "source": "ICE BofA US HY OAS (thestockcheck.com 경유)",
+            }, ("; ".join(errs) if errs else None)
+        errs.append("공개 요약에서 값 없음")
+    except Exception as e:
+        errs.append(f"공개 요약 실패: {type(e).__name__}")
+    return None, "; ".join(errs)
+
+
+def fetch_put_call() -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    """CBOE 일별 Put/Call 비율. 실패하면 공개 요약 페이지로 대체한다."""
+    errs: List[str] = []
+    try:
+        h = http_text("https://www.cboe.com/us/options/market_statistics/daily/", timeout=30)
+
+        def ratio(name: str) -> Optional[float]:
+            m = re.search(re.escape(name) + r'\\",\\"value\\":\\"([\d.]+)', h)
+            return float(m.group(1)) if m else None
+
+        total = ratio("TOTAL PUT/CALL RATIO")
+        if total is not None:
+            dm = re.search(r'selectedDate\\":\\"(\d{4}-\d{2}-\d{2})', h)
+            return {
+                "total": total,
+                "equity": ratio("EQUITY PUT/CALL RATIO"),
+                "index": ratio("INDEX PUT/CALL RATIO"),
+                "etp": ratio("EXCHANGE TRADED PRODUCTS PUT/CALL RATIO"),
+                "as_of": dm.group(1) if dm else None,
+                "source": "CBOE 일별 시장통계",
+            }, None
+        errs.append("CBOE 응답에 비율 없음")
+    except Exception as e:
+        errs.append(f"CBOE 실패: {type(e).__name__}")
+
+    try:
+        h = http_text("https://thestockcheck.com/pulse", timeout=30)
+        m = re.search(r"Total put/call <!-- -->([\d.]+)<!-- -->", h)
+        pm = re.search(r"\(<!-- -->([+-])<!-- -->([\d.]+)<!-- --> vs the previous session\)", h)
+        dm = re.search(r"Put/Call as of ([A-Z][a-z]{2}) (\d{1,2}), (\d{4})", h)
+        if m:
+            dt = None
+            if dm:
+                dt = datetime.strptime(f"{dm.group(1)} {dm.group(2)} {dm.group(3)}", "%b %d %Y").date()
+            return {
+                "total": float(m.group(1)),
+                "equity": None,
+                "index": None,
+                "etp": None,
+                "prev_chg": (float(pm.group(2)) * (1 if pm.group(1) == "+" else -1)) if pm else None,
+                "as_of": dt.isoformat() if dt else None,
+                "source": "CBOE 총 Put/Call (thestockcheck.com 경유)",
+            }, ("; ".join(errs) if errs else None)
+        errs.append("공개 요약에서 비율 없음")
+    except Exception as e:
+        errs.append(f"공개 요약 실패: {type(e).__name__}")
+    return None, "; ".join(errs)
+
+
+SEC_HEADERS = {
+    # SEC 는 연락 가능한 형식의 User-Agent 를 요구한다. 저장소에 주소를 넣고 싶으면 바꿔도 된다.
+    "User-Agent": "MarketDashboard/1.0 (market-dashboard@example.com)",
+    "Accept-Encoding": "gzip, deflate",
+}
+
+
+def _sec_json(url: str) -> Any:
+    r = requests.get(url, headers=SEC_HEADERS, timeout=20)
+    r.raise_for_status()
+    time.sleep(0.12)  # SEC 권고: 초당 10건 이하
+    return r.json()
+
+
+def _sec_text(url: str) -> str:
+    r = requests.get(url, headers=SEC_HEADERS, timeout=20)
+    r.raise_for_status()
+    time.sleep(0.12)
+    return r.text
+
+
+def _form4_tx(root: ET.Element) -> List[Dict[str, Any]]:
+    """Form 4 XML 에서 장내 매수(P)·매도(S)만 뽑는다(파생상품 제외)."""
+    name = (root.findtext(".//reportingOwnerId/rptOwnerName") or "").strip()
+    rel = root.find(".//reportingOwnerRelationship")
+    title = ""
+    if rel is not None:
+        title = (rel.findtext("officerTitle") or "").strip()
+        if not title:
+            title = "이사" if rel.findtext("isDirector") == "1" else ""
+        if rel.findtext("isTenPercentOwner") == "1":
+            title = (title + " · 10% 주주").strip(" ·")
+    out: List[Dict[str, Any]] = []
+    for tr in root.findall(".//nonDerivativeTransaction"):
+        code = (tr.findtext(".//transactionCoding/transactionCode") or "").strip()
+        if code not in ("P", "S"):
+            continue
+        sh = _num_or_none(tr.findtext(".//transactionShares/value"))
+        pr = _num_or_none(tr.findtext(".//transactionPricePerShare/value"))
+        out.append({
+            "date": (tr.findtext(".//transactionDate/value") or "").strip(),
+            "code": code,
+            "insider": name,
+            "title": title,
+            "shares": sh,
+            "price": pr,
+            "value": round(sh * pr, 2) if sh and pr else None,
+        })
+    return out
+
+
+def fetch_insiders(today: Optional[date] = None) -> Tuple[Optional[Dict[str, Any]], List[str]]:
+    """미국 반도체 주요 종목의 최근 Form 4 장내매수·매도 요약(SEC EDGAR 원문)."""
+    warns: List[str] = []
+    today = today or datetime.now(KST).date()
+    cut = (today - timedelta(days=INSIDER_WINDOW_DAYS)).isoformat()
+    try:
+        tickers = _sec_json("https://www.sec.gov/files/company_tickers.json")
+        cik_map = {v["ticker"].upper(): str(v["cik_str"]).zfill(10) for v in tickers.values()}
+    except Exception as e:
+        return None, [f"SEC 종목 색인 실패: {type(e).__name__}: {e}"]
+
+    items: List[Dict[str, Any]] = []
+    for d in INSIDER_DEFS:
+        cik = cik_map.get(d["code"])
+        if not cik:
+            warns.append(f"{d['code']} CIK 없음")
+            continue
+        try:
+            sub = _sec_json(f"https://data.sec.gov/submissions/CIK{cik}.json")
+            recent = (sub.get("filings") or {}).get("recent") or {}
+            forms, dates = recent.get("form") or [], recent.get("filingDate") or []
+            accs, docs = recent.get("accessionNumber") or [], recent.get("primaryDocument") or []
+            picks = [(dates[i], accs[i], docs[i]) for i in range(min(len(forms), len(dates), len(accs), len(docs)))
+                     if forms[i] == "4" and dates[i] >= cut][:INSIDER_MAX_FILINGS]
+        except Exception as e:
+            warns.append(f"{d['code']} 공시 목록 실패: {type(e).__name__}")
+            continue
+
+        tx: List[Dict[str, Any]] = []
+        for _, acc, doc in picks:
+            accn = acc.replace("-", "")
+            base = doc.split("/")[-1]
+            url = f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{accn}/{base}"
+            try:
+                root = ET.fromstring(_sec_text(url).encode("utf-8"))
+                tx.extend(_form4_tx(root))
+            except Exception as e:
+                warns.append(f"{d['code']} Form 4 파싱 실패: {type(e).__name__}")
+        if not picks:
+            continue
+
+        buys = [t for t in tx if t["code"] == "P"]
+        sells = [t for t in tx if t["code"] == "S"]
+        buy_v = sum(t["value"] or 0 for t in buys) or None
+        sell_v = sum(t["value"] or 0 for t in sells) or None
+        last = max((t["date"] for t in tx), default=max(x[0] for x in picks))
+        items.append({
+            "code": d["code"],
+            "name": d["name"],
+            "filings": len(picks),
+            "buys": len(buys),
+            "sells": len(sells),
+            "buy_insiders": len({t["insider"] for t in buys}),
+            "sell_insiders": len({t["insider"] for t in sells}),
+            "buy_shares": round(sum(t["shares"] or 0 for t in buys)) or None,
+            "sell_shares": round(sum(t["shares"] or 0 for t in sells)) or None,
+            "buy_value": round(buy_v) if buy_v else None,
+            "sell_value": round(sell_v) if sell_v else None,
+            "net_value": round((buy_v or 0) - (sell_v or 0)) if (buy_v or sell_v) else None,
+            "last_date": last,
+            "recent": sorted(tx, key=lambda t: (t["date"], t["value"] or 0), reverse=True)[:3],
+        })
+
+    if not items:
+        return None, warns + ["최근 Form 4 없음"]
+    return {
+        "as_of": max(i["last_date"] for i in items),
+        "window_days": INSIDER_WINDOW_DAYS,
+        "source": "SEC EDGAR Form 4 (장내매수 P · 장내매도 S)",
+        "items": items,
+        "note": "임원·이사·10% 주주의 장내매매만 집계합니다. 스톡옵션 행사(M)·보상 지급(A)·세금 원천징수(F)는 제외.",
+    }, warns
+
+
+# ---------------------------------------------------------------------------
 # 5. 파생 계산 (섹터 평균·스크리너·시장 온도·브리핑)
 # ---------------------------------------------------------------------------
 
@@ -930,6 +1365,40 @@ def build_screener(semi: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]
                          key=lambda s: -(s.get("vol_ratio") or 0)),
         "cross_up": [slim(s) for s in semi if s.get("cross20") == "up"],
         "cross_down": [slim(s) for s in semi if s.get("cross20") == "down"],
+    }
+
+
+def build_drawdown(items: List[Dict[str, Any]], limit: int = 12) -> Optional[Dict[str, Any]]:
+    """52주 종가 고점 대비 낙폭과 고점 회복 시 필요 상승률을 계산해 낙폭 큰 순으로 줄 세운다."""
+    rows: List[Dict[str, Any]] = []
+    for it in items:
+        g = it.get("group")
+        if g not in GROUP_LABEL and g not in ("index", "etf"):
+            continue
+        hi, last = it.get("high_52w"), it.get("last")
+        if not hi or not last:
+            continue
+        rows.append({
+            "short": it.get("short"),
+            "name": it.get("name"),
+            "market": it.get("market"),
+            "group": GROUP_LABEL.get(g) or ("지수" if g == "index" else "ETF"),
+            "last": last,
+            "high_52w": hi,
+            "chg_pct": it.get("chg_pct"),
+            "dd_pct": round((last / hi - 1) * 100, 1),
+            "recover_pct": round((hi / last - 1) * 100, 1),
+            "data_date": it.get("data_date"),
+        })
+    if not rows:
+        return None
+    rows.sort(key=lambda r: r["dd_pct"])
+    return {
+        "as_of": max(r["data_date"] for r in rows if r.get("data_date")),
+        "count": len(rows),
+        "rows": rows[:limit],
+        "source": "Yahoo Finance 일봉 종가 기준 52주 고점",
+        "note": "52주 고점은 종가 기준(장중 고가 아님). 회복 시 필요 상승률은 고점까지의 거리.",
     }
 
 
@@ -1104,7 +1573,7 @@ def main() -> int:
                         "at": at or now.strftime("%Y-%m-%dT%H:%M:%S%z")})
 
     # --- 6-1. 시세 ---------------------------------------------------------
-    all_defs = SEMI_CHAIN + INDEX_DEFS
+    all_defs = SEMI_CHAIN + INDEX_DEFS + FUTURE_DEFS
     syms = list(dict.fromkeys(d["sym"] for d in all_defs))
     extra = ([y for _, y, _ in CHART_SETS]
              + [d["sym"] for d in MONEY_FLOW if d.get("sym")]
@@ -1242,13 +1711,14 @@ def main() -> int:
         if not it:
             return None
         keep = ["last", "prev", "chg_pct", "sma20", "sma60", "gap20_pct", "rsi14",
-                "bb_upper", "bb_lower", "bb_pos", "vol_ratio", "high_52w_gap_pct", "data_date",
+                "bb_upper", "bb_lower", "bb_pos", "vol_ratio", "high_52w", "high_52w_gap_pct", "data_date",
                 "name", "short", "market", "sym", "group", "high20", "low20", "cross20"]
         return {k: it.get(k) for k in keep if k in it}
 
     indices = {k: idx_block(v) for k, v in
                [("ndx", "NDX"), ("spx", "SPX"), ("sox", "SOX"), ("kospi", "KOSPI"),
-                ("kosdaq", "KOSDAQ"), ("qqq", "QQQ"), ("soxx", "SOXX"), ("kodex200", "069500")]}
+                ("kosdaq", "KOSDAQ"), ("qqq", "QQQ"), ("soxx", "SOXX"), ("kodex200", "069500"),
+                ("nq_f", "NQ"), ("es_f", "ES")]}
 
     # --- 6-4. 차트 시계열 --------------------------------------------------
     charts: Dict[str, Any] = {}
@@ -1284,6 +1754,11 @@ def main() -> int:
 
     temp = compute_market_temp(fng_cnn, fng_crypto, macro_block, indices)
     briefing = build_briefing(temp, macro_block, indices, sectors, semi, fng_cnn, money_flow)
+    drawdown = build_drawdown(items)
+    if drawdown:
+        note("52주 낙폭 (Yahoo 종가)", True, f"{drawdown['count']}종목 계산")
+    else:
+        note("52주 낙폭", False, "계산할 종가 없음")
 
     # --- 6-5b. 실적 일정 · 국내 수급 ----------------------------------------
     earnings, ewarn = fetch_earnings(EARNINGS_DEFS, now.date())
@@ -1301,10 +1776,54 @@ def main() -> int:
     else:
         note("국내 수급 (네이버 금융)", False, (kwarn[-1] if kwarn else "수집 실패"))
 
+    # --- 6-5c. 신용·유동성·현물가 지표 --------------------------------------
+    memory_spot, e = fetch_memory_spot()
+    if memory_spot:
+        note("DRAM·NAND 현물가 (DRAMeXchange)", True,
+             f"DRAM {len(memory_spot['dram'])}종 · NAND {len(memory_spot['nand']['items'])}종 · {memory_spot.get('as_of')}")
+    else:
+        note("DRAM·NAND 현물가 (DRAMeXchange)", False, e or "수집 실패")
+        warnings.append(e or "메모리 현물가 수집 실패")
+
+    kr_liquidity, e = fetch_kr_liquidity()
+    if kr_liquidity:
+        note("국내 대기 자금 (금융투자협회)", True,
+             f"{len(kr_liquidity['items'])}계열 · {kr_liquidity['as_of']}" +
+             (f" · {e}" if e else ""))
+    else:
+        note("국내 대기 자금 (금융투자협회)", False, e or "수집 실패")
+        warnings.append(e or "국내 대기 자금 수집 실패")
+
+    hy_oas, e = fetch_hy_oas(fred_key)
+    if hy_oas:
+        note("하이일드 스프레드 (ICE BofA HY OAS)", True,
+             f"{hy_oas['value']}% · {hy_oas['as_of']} · {hy_oas['source']}")
+        if e:  # FRED 직접 조회가 막혀 공개 요약으로 대체한 경우
+            warnings.append("하이일드 스프레드: FRED 직접 조회 실패 → " + e)
+    else:
+        note("하이일드 스프레드 (ICE BofA HY OAS)", False, e or "수집 실패")
+        warnings.append(e or "하이일드 스프레드 수집 실패")
+
+    put_call, e = fetch_put_call()
+    if put_call:
+        note("CBOE Put/Call", True,
+             f"총 {put_call['total']} · {put_call.get('as_of')} · {put_call['source']}")
+        if e:
+            warnings.append("Put/Call: CBOE 직접 조회 실패 → " + e)
+    else:
+        note("CBOE Put/Call", False, e or "수집 실패")
+        warnings.append(e or "Put/Call 수집 실패")
+
+    insider, iwarn = fetch_insiders(now.date())
+    warnings.extend(iwarn)
+    note("미국 반도체 내부자 (SEC Form 4)", bool(insider),
+         f"{len(insider['items'])}종목 · 최근 {INSIDER_WINDOW_DAYS}일" if insider
+         else (iwarn[-1] if iwarn else "수집 실패"))
+
     # --- 6-6. 저장 ---------------------------------------------------------
     as_of = now.isoformat(timespec="seconds")
     payload = {
-        "schema": 3,
+        "schema": 4,
         "generated_at": as_of,
         "as_of": as_of,
         "stale_after_min": 90,
@@ -1317,6 +1836,15 @@ def main() -> int:
         "fng_cnn": fng_cnn,
         "fng_crypto": fng_crypto,
         "macro": macro_block,
+        "macro_credit": {
+            "hy_oas": hy_oas,
+            "put_call": put_call,
+            "note": "하이일드 스프레드는 FRED 조회일 기준, Put/Call은 직전 거래일 기준입니다.",
+        },
+        "memory_spot": memory_spot,
+        "kr_liquidity": kr_liquidity,
+        "insider": insider,
+        "drawdown": drawdown,
         "money_flow": money_flow,
         "news": news,
         "sectors": sectors,
@@ -1344,6 +1872,14 @@ def main() -> int:
         bad = [s["id"] for s in sources if not s["ok"]]
         print(f"[ok] {out_path}  {size_kb:.1f} KB  ({as_of})")
         print(f"     종목 {len(items)} · 차트 {len(charts)} · 뉴스 {len(news)} · 소스 성공 {len(ok)} / 실패 {len(bad)}")
+        print("     지표: " + " · ".join(filter(None, [
+            f"DRAM {len(memory_spot['dram'])}종" if memory_spot else None,
+            f"예탁금 {kr_liquidity['items'][0]['value']}조" if kr_liquidity else None,
+            f"HY {hy_oas['value']}%" if hy_oas else None,
+            f"P/C {put_call['total']}" if put_call else None,
+            f"내부자 {len(insider['items'])}종목" if insider else None,
+            f"낙폭 {drawdown['count']}종목" if drawdown else None,
+        ])))
         if bad:
             print("     실패: " + ", ".join(bad))
         print("     브리핑: " + " / ".join(briefing))
