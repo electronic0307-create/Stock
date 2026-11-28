@@ -1,196 +1,297 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#070b14">
-<meta name="description" content="공포·탐욕지수, VIX, 나스닥100 20일선, 원/달러, 미 국채 10년물로 시장 온도를 읽고 반도체 밸류체인과 주요 지수를 한 화면에서 보는 시장 브리핑 대시보드.">
+<meta name="theme-color" content="#FFFFFF" id="meta-theme">
+<meta name="description" content="나스닥·반도체·매크로 지표, 글로벌 자산 동향, 종목 스크리너와 투자 계산기를 한 화면에서 보는 시장 브리핑.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<title>시장 관제탑 — 반도체·나스닥·매크로 브리핑</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1120'/%3E%3Cpath d='M16 42l10-12 8 7 14-19' stroke='%235eead4' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<title>시장 관제탑 — 마켓 홈</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23131722'/%3E%3Cg fill='%23ffffff'%3E%3Crect x='8' y='17' width='3.2' height='8'/%3E%3Crect x='14.4' y='12' width='3.2' height='13'/%3E%3Crect x='20.8' y='7' width='3.2' height='18'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="stylesheet" href="assets/app.css">
 </head>
 <body>
 
-<header class="top">
-  <div class="wrap top-inner">
-    <a class="brand" href="#market">
-      <div class="brand-mark" aria-hidden="true">▲</div>
-      <div class="brand-text">
-        <strong>시장 관제탑</strong>
-        <span>반도체 · 나스닥 · 매크로 브리핑</span>
-      </div>
+<header class="topbar">
+  <div class="topbar__in">
+    <a class="brand" href="#home" data-go="home" aria-label="시장 관제탑 마켓 홈">
+      <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="6" fill="currentColor"></rect>
+        <g fill="#fff">
+          <rect x="8" y="17" width="3.2" height="8"></rect>
+          <rect x="14.4" y="12" width="3.2" height="13"></rect>
+          <rect x="20.8" y="7" width="3.2" height="18"></rect>
+        </g>
+      </svg>
+      <span class="brand__name">시장 관제탑</span>
     </a>
-    <div class="top-meta">
-      <span class="dot-live" id="live-dot" aria-hidden="true"></span>
-      <div>
-        <div class="status-line" id="data-status">데이터 불러오는 중…</div>
-        <div class="status-sub" id="data-sub">market.json</div>
-      </div>
+
+    <nav class="tabs" role="tablist" aria-label="화면">
+      <button type="button" class="tab is-on" role="tab" aria-selected="true" data-tab="home">마켓 홈</button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-tab="semi">반도체 · 스크리너</button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-tab="calc">계산기</button>
+    </nav>
+
+    <div class="topbar__tools">
+      <span class="stamp" id="stamp"><i class="stamp__dot" aria-hidden="true"></i><span id="stamp-text">불러오는 중</span></span>
+      <button type="button" class="tswitch" id="theme-toggle" role="switch" aria-checked="false" aria-label="다크 모드">
+        <svg class="tswitch__icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.1"></circle><g stroke-linecap="round"><line x1="8" y1="1.2" x2="8" y2="3"></line><line x1="8" y1="13" x2="8" y2="14.8"></line><line x1="1.2" y1="8" x2="3" y2="8"></line><line x1="13" y1="8" x2="14.8" y2="8"></line><line x1="3.2" y1="3.2" x2="4.5" y2="4.5"></line><line x1="11.5" y1="11.5" x2="12.8" y2="12.8"></line><line x1="12.8" y1="3.2" x2="11.5" y2="4.5"></line><line x1="4.5" y1="11.5" x2="3.2" y2="12.8"></line></g></svg>
+        <span class="tswitch__track" aria-hidden="true"><i></i></span>
+        <svg class="tswitch__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.4 9.6A5.8 5.8 0 0 1 6.4 2.6a5.8 5.8 0 1 0 7 7z"></path></svg>
+      </button>
     </div>
   </div>
 </header>
 
-<div class="tape" aria-label="시장 요약">
-  <div class="wrap tape-inner" id="tape-inner"></div>
-</div>
+<main id="main">
 
-<nav class="tabs wrap" role="tablist" aria-label="화면 선택">
-  <button class="tab is-active" role="tab" aria-selected="true" aria-controls="tab-market" data-tab="market">① 시장 온도</button>
-  <button class="tab" role="tab" aria-selected="false" aria-controls="tab-semi" data-tab="semi">② 반도체 · 지수</button>
-</nav>
+  <div class="notice" id="notice" hidden></div>
 
-<main class="wrap">
+  <!-- ============================================================ 마켓 홈 -->
+  <section class="panel" id="panel-home" role="tabpanel" aria-label="마켓 홈">
 
-  <!-- ============================================================ 시장 온도 -->
-  <section class="panel-tab" id="tab-market" role="tabpanel" aria-labelledby="tab-market">
+    <div class="wrap">
 
-    <div class="banner" id="banner" hidden></div>
-
-    <section class="hero" id="hero" data-state="hold" aria-live="polite">
-      <div class="hero-head">
-        <div class="lamp" aria-hidden="true"><span></span><span></span><span></span></div>
-        <div class="hero-copy">
-          <div class="hero-kicker">시장 온도 · 5개 지표 종합</div>
-          <h2 id="verdict">–</h2>
-          <p id="verdict-sub">데이터를 기다리는 중입니다.</p>
+      <div class="lede">
+        <div>
+          <h1 class="lede__title">오늘의 시장</h1>
+          <p class="lede__meta"><span id="home-date">–</span><span class="sep"></span><span id="home-basis">데이터 불러오는 중</span></p>
         </div>
-        <div class="hero-stats" id="hero-stats"></div>
+        <p class="lede__note" id="home-note"></p>
       </div>
-      <ul class="reasons" id="reasons"></ul>
-      <div class="hero-foot" id="hero-foot"></div>
-    </section>
 
-    <h3 class="sec-title">매크로 5대 지표 <span class="hint">값 · 해석 구간 · 데이터 출처</span></h3>
-    <div class="cards" id="macro-cards"></div>
+      <div class="tape" id="tape" role="group" aria-label="지수 선택"></div>
 
-    <section class="panel">
-      <div class="panel-head">
-        <h3>나스닥100 기술적 위치</h3>
-        <span class="hint" id="trend-hint">20일선 · 60일선 · 볼린저 · RSI</span>
-      </div>
-      <div id="trend-body"></div>
-    </section>
-
-    <section class="panel">
-      <div class="panel-head">
-        <h3>경제 캘린더</h3>
-        <span class="hint">TradingView 무료 위젯 · FOMC·CPI·금통위 일정</span>
-      </div>
-      <div class="tv-frame tv-frame--wide" data-tv="calendar" style="height:430px"></div>
-    </section>
-
-    <section class="panel disclaimer" style="margin-top:14px">
-      <b>이 화면이 말하는 것 / 말하지 않는 것.</b> 시장 온도는 공포·탐욕지수, VIX, 나스닥100의 20일선 위치, 원/달러 5일 변화,
-      미 국채 10년물 금리의 다섯 가지를 각각 <b>위험선호(+1) / 중립(0) / 위험회피(−1)</b>로 채점해 합산한 값입니다.
-      투자 판단을 대신하지 않으며, 매수·매도 의견이 아닙니다. 수치는 30분 주기 배치로 갱신되는 지연 데이터이고
-      실시간 호가·체결은 제공하지 않습니다. 출처: Yahoo Finance(지연), CNN 공포·탐욕(비공식 JSON), Alternative.me,
-      미 재무부, 한국은행. 계좌·보유 종목·개인 기록은 이 사이트에 없습니다.
-    </section>
-  </section>
-
-  <!-- ============================================================ 반도체·지수 -->
-  <section class="panel-tab" id="tab-semi" role="tabpanel" aria-labelledby="tab-semi" hidden>
-
-    <section class="panel">
-      <div class="panel-head">
-        <h3>미국 티커 테이프</h3>
-        <span class="hint">TradingView 무료 위젯 · 지수(NDX·VIX·US10Y)는 위젯 무료 범위에서 값이 비어 ETF·종목으로 대체</span>
-      </div>
-      <div class="tv-frame" data-tv="tape" style="height:78px"></div>
-    </section>
-
-    <div class="two-col wide-left" style="margin-top:14px">
-      <section class="panel chart-panel">
-        <div class="panel-head">
-          <h3>일봉 차트</h3>
-          <div class="chips" id="chart-tabs" role="tablist" aria-label="차트 종목"></div>
+      <section class="card chartcard" aria-label="메인 차트">
+        <div class="charthead">
+          <div class="charthead__id">
+            <h2 id="main-name">–</h2>
+            <p id="main-meta">–</p>
+          </div>
+          <div class="charthead__quote">
+            <b id="main-last">–</b>
+            <span id="main-chg">–</span>
+          </div>
+          <div class="ranges" id="ranges" role="group" aria-label="차트 기간">
+            <button type="button" data-range="1m">1개월</button>
+            <button type="button" data-range="3m">3개월</button>
+            <button type="button" data-range="6m" class="is-on">6개월</button>
+          </div>
         </div>
-        <div class="chart" id="chart" role="img" aria-label="일봉 차트"></div>
-        <div class="rsi-chart" id="rsi-chart" role="img" aria-label="RSI14"></div>
-        <div class="chart-legend" id="chart-legend"></div>
+        <div class="chartbox chartbox--main" id="main-chart"></div>
+        <div class="legend" id="main-legend"></div>
       </section>
 
-      <section class="panel">
-        <div class="panel-head">
-          <h3>미국 차트</h3>
-          <div class="chips" id="us-chart-tabs" role="tablist" aria-label="미국 차트 종목"></div>
+      <section class="pulse card" aria-label="시장 온도와 브레스">
+        <div class="pulse__intro">
+          <p class="kicker">시장 온도</p>
+          <div class="pulse__score">
+            <strong id="temp-score">–</strong>
+            <span id="temp-verdict">–</span>
+          </div>
+          <div class="pulse__cells" id="temp-cells"></div>
+          <p class="pulse__note" id="temp-note">–</p>
         </div>
-        <div class="tv-frame" data-tv="uschart" style="height:360px"></div>
-        <p class="hint" style="margin:8px 2px 0;font-size:11px;color:var(--muted-2)">
-          QQQ·SOXX·NVDA는 무료 위젯에서 정상 표시됩니다. 나스닥100 지수 자체는 위젯에서 "TradingView에서만 제공" 안내가 떠 ETF로 대체했습니다.
-        </p>
+        <div class="breadth" id="breadth"></div>
       </section>
+
+      <section class="briefing" aria-label="오늘의 시황">
+        <div class="briefing__head">
+          <h2 class="section__title">오늘의 시황</h2>
+          <span class="section__meta" id="brief-time"></span>
+        </div>
+        <ol class="briefing__list" id="briefing"></ol>
+      </section>
+
+      <section class="section" aria-label="글로벌 머니 플로우">
+        <div class="section__head">
+          <h2 class="section__title">글로벌 머니 플로우</h2>
+          <span class="section__meta" id="flows-meta">8개 자산</span>
+        </div>
+        <div class="flows" id="flows"></div>
+      </section>
+
+      <div class="split" aria-label="헤드라인과 경제 캘린더">
+        <section class="card news">
+          <div class="cardhead">
+            <h2 class="cardhead__title">헤드라인</h2>
+            <span class="cardhead__meta" id="news-meta">–</span>
+          </div>
+          <ol class="news__list" id="news"></ol>
+        </section>
+        <section class="card cal">
+          <div class="cardhead">
+            <h2 class="cardhead__title">경제 캘린더</h2>
+            <span class="cardhead__meta">FOMC · CPI · 금통위</span>
+          </div>
+          <div class="tv tv--cal" data-tv="calendar"><p class="tv__ph">경제 캘린더를 불러오는 중입니다.</p></div>
+        </section>
+      </div>
+
     </div>
-
-    <section class="panel">
-      <div class="panel-head">
-        <h3>반도체 밸류체인 <span class="muted" style="font-size:11.5px;font-weight:500">15종목</span></h3>
-        <span class="hint" id="semi-count"></span>
-      </div>
-      <div class="chips" id="semi-filters" style="margin-bottom:10px"></div>
-      <div class="table-wrap">
-        <table class="tbl" id="semi-table">
-          <thead>
-            <tr>
-              <th data-key="name">종목</th>
-              <th class="num" data-key="last">현재가</th>
-              <th class="num" data-key="chg_pct">등락률</th>
-              <th class="num" data-key="rsi14">RSI14</th>
-              <th class="num" data-key="gap20_pct">20일선 괴리</th>
-              <th class="num" data-key="bb_pos">볼린저 위치</th>
-              <th class="num" data-key="vol_ratio">거래량</th>
-              <th class="num" data-key="anomaly">이상징후</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="panel">
-      <div class="panel-head">
-        <h3>주요 지수 · ETF</h3>
-        <span class="hint">나스닥100 · S&amp;P500 · 필라델피아 반도체 · 코스피 · 코스닥 · 국내 ETF</span>
-      </div>
-      <div class="table-wrap">
-        <table class="tbl" id="index-table">
-          <thead>
-            <tr>
-              <th data-key="name">지수</th>
-              <th class="num" data-key="last">현재가</th>
-              <th class="num" data-key="chg_pct">등락률</th>
-              <th class="num" data-key="rsi14">RSI14</th>
-              <th class="num" data-key="gap20_pct">20일선 괴리</th>
-              <th class="num" data-key="bb_pos">볼린저 위치</th>
-              <th class="num" data-key="high_52w_gap_pct">52주 고점 대비</th>
-              <th class="num" data-key="anomaly">이상징후</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="panel">
-      <div class="panel-head">
-        <h3>S&amp;P500 섹터 히트맵</h3>
-        <span class="hint">TradingView 무료 위젯 · 오늘 돈이 도는 섹터</span>
-      </div>
-      <div class="tv-frame tv-frame--wide" data-tv="heatmap" style="height:460px"></div>
-    </section>
   </section>
+
+  <!-- ==================================================== 반도체 · 스크리너 -->
+  <section class="panel" id="panel-semi" role="tabpanel" aria-label="반도체 · 스크리너" hidden>
+
+    <div class="wrap">
+
+      <div class="lede lede--sub">
+        <div>
+          <h1 class="lede__title">반도체 · 스크리너</h1>
+          <p class="lede__meta"><span id="semi-basis">–</span><span class="sep"></span><span id="semi-temp">–</span></p>
+        </div>
+      </div>
+
+      <section class="card sectors" aria-label="밸류체인 섹터 등락">
+        <div class="cardhead">
+          <h2 class="cardhead__title">밸류체인 섹터</h2>
+          <span class="cardhead__meta" id="sector-meta">–</span>
+        </div>
+        <div class="sectors__body" id="sectors"></div>
+      </section>
+
+      <section class="card signals" aria-label="기술적 시그널">
+        <div class="cardhead">
+          <h2 class="cardhead__title">기술적 시그널</h2>
+          <span class="cardhead__meta" id="signal-meta">–</span>
+        </div>
+        <div class="signals__chips" id="signal-chips"></div>
+        <div class="signals__body" id="signal-table"></div>
+      </section>
+
+      <section class="card tablecard" aria-label="종목 표">
+        <div class="cardhead cardhead--toolbar">
+          <div class="segmented" id="table-views" role="group" aria-label="표 선택">
+            <button type="button" class="is-on" data-view="semi">반도체 15</button>
+            <button type="button" data-view="index">지수 · ETF 8</button>
+          </div>
+          <div class="chips chips--scroll" id="group-filters" role="group" aria-label="밸류체인 필터"></div>
+          <span class="cardhead__meta" id="table-meta">–</span>
+        </div>
+        <div class="tablecard__scroll" id="stock-table"></div>
+      </section>
+
+      <section class="card chartcard" aria-label="일봉 차트">
+        <div class="cardhead cardhead--wrap">
+          <h2 class="cardhead__title">일봉 차트</h2>
+          <div class="chips" id="chart-chips" role="group" aria-label="차트 종목"></div>
+        </div>
+        <div class="chartbox chartbox--semi" id="semi-chart"></div>
+        <div class="chartbox chartbox--rsi" id="semi-rsi"></div>
+        <div class="legend" id="semi-legend"></div>
+      </section>
+
+      <section class="card heatmap" aria-label="S&amp;P 500 섹터 히트맵">
+        <div class="cardhead">
+          <h2 class="cardhead__title">S&amp;P 500 섹터 히트맵</h2>
+          <span class="cardhead__meta">TradingView · 1일 등락</span>
+        </div>
+        <div class="tv tv--heatmap" data-tv="heatmap"><p class="tv__ph">S&amp;P 500 히트맵을 불러오는 중입니다.</p></div>
+      </section>
+
+    </div>
+  </section>
+
+  <!-- ================================================================ 계산기 -->
+  <section class="panel" id="panel-calc" role="tabpanel" aria-label="계산기" hidden>
+
+    <div class="wrap">
+
+      <div class="lede lede--sub">
+        <div>
+          <h1 class="lede__title">계산기</h1>
+          <p class="lede__meta"><span>입력값은 브라우저 안에서만 계산되며 저장되지 않습니다.</span></p>
+        </div>
+      </div>
+
+      <div class="calcgrid">
+
+        <article class="card calc">
+          <div class="cardhead">
+            <h2 class="cardhead__title">평단 · 물타기</h2>
+            <span class="cardhead__meta">평균 단가</span>
+          </div>
+          <div class="fields">
+            <label class="field"><span>보유 수량</span><input type="number" id="avg-q1" value="100" inputmode="numeric" min="0" step="1"></label>
+            <label class="field"><span>평균 단가</span><input type="number" id="avg-p1" value="200000" inputmode="numeric" min="0" step="1"></label>
+            <label class="field"><span>추가 매수 단가</span><input type="number" id="avg-p2" value="150000" inputmode="numeric" min="0" step="1"></label>
+            <label class="field"><span>추가 매수 수량</span><input type="number" id="avg-q2" value="50" inputmode="numeric" min="0" step="1"></label>
+          </div>
+          <div class="result">
+            <p class="result__label">새 평균 단가</p>
+            <strong class="result__value" id="avg-out-avg">–</strong>
+            <p class="result__sub" id="avg-out-delta"></p>
+          </div>
+          <dl class="rows" id="avg-out-rows"></dl>
+        </article>
+
+        <article class="card calc">
+          <div class="cardhead">
+            <h2 class="cardhead__title">3분할 매수</h2>
+            <span class="cardhead__meta">분할 매수</span>
+          </div>
+          <div class="fields">
+            <label class="field"><span>총 투자금</span><input type="number" id="sp-budget" value="3000000" inputmode="numeric" min="0" step="1000"></label>
+            <label class="field"><span>현재가</span><input type="number" id="sp-price" value="180000" inputmode="numeric" min="0" step="1"></label>
+            <label class="field"><span>회차별 하락률 %</span><input type="number" id="sp-drop" value="5" inputmode="decimal" min="0" step="0.5"></label>
+            <label class="field field--wide"><span>분할 비중 (1 · 2 · 3차 %)</span>
+              <div class="field__row">
+                <input type="number" id="sp-w1" value="30" min="0" max="100" step="5" aria-label="1차 비중">
+                <input type="number" id="sp-w2" value="30" min="0" max="100" step="5" aria-label="2차 비중">
+                <input type="number" id="sp-w3" value="40" min="0" max="100" step="5" aria-label="3차 비중">
+              </div>
+            </label>
+          </div>
+          <div class="result">
+            <p class="result__label">평균 단가</p>
+            <strong class="result__value" id="sp-out-avg">–</strong>
+            <p class="result__sub" id="sp-out-sub"></p>
+          </div>
+          <div class="minitable" id="sp-out-table"></div>
+        </article>
+
+        <article class="card calc calc--wide">
+          <div class="cardhead">
+            <h2 class="cardhead__title">손익 · 수수료 · 환율</h2>
+            <span class="cardhead__meta">매도 기준</span>
+          </div>
+          <div class="fields fields--three">
+            <label class="field"><span>매수 단가</span><input type="number" id="pn-buy" value="180000" inputmode="numeric" min="0" step="1"></label>
+            <label class="field"><span>수량</span><input type="number" id="pn-qty" value="10" inputmode="numeric" min="0" step="1"></label>
+            <label class="field"><span>목표 수익률 %</span><input type="number" id="pn-target" value="15" inputmode="decimal" step="0.5"></label>
+            <label class="field"><span>수수료 %</span><input type="number" id="pn-fee" value="0.015" inputmode="decimal" min="0" step="0.001"></label>
+            <label class="field"><span>세금 %</span><input type="number" id="pn-tax" value="0.15" inputmode="decimal" min="0" step="0.01"></label>
+            <label class="field field--check"><input type="checkbox" id="pn-fx-on"><span>해외 종목 (환율 반영)</span></label>
+            <label class="field" id="pn-fx-buy-wrap" hidden><span>매수 환율</span><input type="number" id="pn-fx-buy" value="1334" inputmode="decimal" min="0" step="0.1"></label>
+            <label class="field" id="pn-fx-sell-wrap" hidden><span>매도 환율</span><input type="number" id="pn-fx-sell" value="1334" inputmode="decimal" min="0" step="0.1"></label>
+          </div>
+          <div class="calc__out">
+            <div class="result">
+              <p class="result__label">순손익</p>
+              <strong class="result__value" id="pn-out-pnl">–</strong>
+              <p class="result__sub" id="pn-out-rate"></p>
+            </div>
+            <dl class="rows" id="pn-out-rows"></dl>
+          </div>
+        </article>
+
+      </div>
+
+      <p class="fine">세금 기본값 0.15%는 국내 주식 매도 시 증권거래세 기준입니다. 해외 주식 양도소득세(22%, 연 250만원 공제)는 반영하지 않습니다.</p>
+    </div>
+  </section>
+
 </main>
 
-<footer>
+<footer class="foot">
   <div class="wrap">
-    <span>시장 관제탑 · GitHub Pages 정적 사이트 · 30분마다 배치 갱신</span>
-    <span>투자 판단의 최종 책임은 이용자에게 있습니다. 값은 지연 데이터이며 매매 권유가 아닙니다.</span>
+    <p>시세 및 지표는 약 30분 지연 데이터이며, 투자 참고용으로 제공됩니다.</p>
   </div>
 </footer>
 
-<noscript><div class="wrap" style="padding:20px">이 화면은 JavaScript가 필요합니다.</div></noscript>
+<noscript><div class="wrap"><p>이 화면은 JavaScript가 필요합니다.</p></div></noscript>
 <script src="vendor/lightweight-charts.standalone.production.js"></script>
 <script src="assets/app.js" defer></script>
 </body>
