@@ -13,6 +13,9 @@
   }[c]));
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+  /* 용어 해설 트리거 — 클릭/키보드 처리는 assets/glossary.js가 위임으로 받는다. */
+  const term = (k, label) => `<button type="button" class="term" data-term="${k}" aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(label || k)} 설명 보기"><span aria-hidden="true">?</span></button>`;
+
   const NF = {};
   function fmt(v, d = 0) {
     if (v == null || Number.isNaN(Number(v))) return '–';
@@ -346,6 +349,7 @@
     if (fng) {
       items.push({
         name: 'CNN 공포·탐욕',
+        term: 'fng',
         value: Number(fng.score).toFixed(1),
         unit: '/100',
         state: fngKr(fng.rating),
@@ -360,6 +364,7 @@
       const v = Number(m.vix.value);
       items.push({
         name: 'VIX 변동성',
+        term: 'vix',
         value: v.toFixed(2),
         unit: '',
         state: v >= 30 ? '공포' : v >= 20 ? '경계' : '안정',
@@ -374,6 +379,7 @@
       const g = Number(ndx.gap20_pct);
       items.push({
         name: '나스닥100 · 20일선',
+        term: 'ndx20',
         value: pct(g),
         unit: '',
         state: g >= 0 ? '20일선 상회' : '20일선 하회',
@@ -389,6 +395,7 @@
       const c5 = x.chg_5d_pct;
       items.push({
         name: '원/달러 · 5일',
+        term: 'usdkrw',
         value: fmt(x.value, 1),
         unit: '원',
         state: (t.rows && t.rows[3] && t.rows[3].read) || (c5 == null ? '–' : Math.abs(c5) < 0.3 ? '보합' : c5 > 0 ? '원화 약세' : '원화 강세'),
@@ -403,6 +410,7 @@
       const v = Number(m.us10y.value);
       items.push({
         name: '미 국채 10년',
+        term: 'us10y',
         value: v.toFixed(2) + '%',
         unit: '',
         state: v > 4.5 ? '고금리' : v < 4.0 ? '완화' : '중립',
@@ -421,6 +429,7 @@
       const lag = h.lag_days != null && h.lag_days >= 3 ? ` · ${h.lag_days}일 지연` : '';
       items.push({
         name: '하이일드 스프레드',
+        term: 'hy_oas',
         value: v.toFixed(2),
         unit: '%',
         state: v < 3.5 ? '안정' : v < 4.5 ? '보통' : '경계',
@@ -437,6 +446,7 @@
       const v = Number(p.total);
       items.push({
         name: 'Put/Call 비율',
+        term: 'putcall',
         value: v.toFixed(2),
         unit: '',
         state: v >= 1.0 ? '공포 우위' : v >= 0.8 ? '중립' : '낙관 우위',
@@ -462,7 +472,7 @@
       const marks = (it.marks || []).map((p) => `<b style="left:calc(${p}% - 0.5px)"></b>`).join('');
       return `<div class="breadth__item">
         <div class="breadth__top">
-          <span class="breadth__name">${esc(it.name)}</span>
+          <span class="breadth__name">${esc(it.name)}</span>${it.term ? term(it.term, it.name) : ''}
           <span class="breadth__state ${it.tone === 'up' ? 'up' : it.tone === 'down' ? 'down' : 'flat'}">${esc(it.state)}</span>
         </div>
         <p class="breadth__value">${it.value}${it.unit ? `<small>${esc(it.unit)}</small>` : ''}${it.sub ? `<em>${esc(it.sub)}</em>` : ''}</p>
@@ -492,7 +502,7 @@
       const tone = cls(it.chg);
       const pctTxt = !isPp && it.chg_pct != null ? ` (${pct(it.chg_pct)})` : '';
       return `<article class="liq__cell">
-        <div class="liq__top"><span class="liq__name">${esc(it.label)}</span><span class="liq__unit">${esc(it.unit)}</span></div>
+        <div class="liq__top"><span class="liq__name">${esc(it.label)}</span>${term(it.key, it.label)}<span class="liq__unit">${esc(it.unit)}</span></div>
         <p class="liq__val">${fmt(it.value, it.digits)}<span class="liq__chg ${tone}">${delta}${pctTxt}</span></p>
         ${sparkline(it.spark, tone, 'liq__spark')}
         <p class="liq__note">${esc(it.desc || '')}</p>
@@ -940,10 +950,10 @@
 
   const SIGNALS = [
     { k: 'volume', label: '거래량 1.5배', tone: 'up' },
-    { k: 'cross_up', label: '20일선 상향 돌파', tone: 'up' },
-    { k: 'oversold', label: 'RSI 과매도', tone: 'down' },
-    { k: 'overbought', label: 'RSI 과열', tone: 'up' },
-    { k: 'cross_down', label: '20일선 하향 이탈', tone: 'down' },
+    { k: 'cross_up', label: '20일선 상향 돌파', tone: 'up', term: 'sma20' },
+    { k: 'oversold', label: 'RSI 과매도', tone: 'down', term: 'rsi' },
+    { k: 'overbought', label: 'RSI 과열', tone: 'up', term: 'rsi' },
+    { k: 'cross_down', label: '20일선 하향 이탈', tone: 'down', term: 'sma20' },
   ];
 
   function renderSignals() {
@@ -952,7 +962,7 @@
     const total = SIGNALS.reduce((n, s) => n + ((sc[s.k] || []).length), 0);
     $('#signal-chips').innerHTML = SIGNALS.map((s) => {
       const n = (sc[s.k] || []).length;
-      return `<span class="sigchip ${n ? '' : 'is-zero'}">${esc(s.label)} <b>${n}</b></span>`;
+      return `<span class="sigchip ${n ? '' : 'is-zero'}">${esc(s.label)} <b>${n}</b>${s.term ? term(s.term, s.label) : ''}</span>`;
     }).join('');
     $('#signal-meta').textContent = total ? `${total}건 · ${md(dataDate())} 종가` : `${md(dataDate())} 종가`;
 
@@ -973,7 +983,7 @@
 
     $('#signal-table').innerHTML = `<table class="tbl tbl--signals">
       <thead><tr>
-        <th>종목</th><th>시그널</th><th>현재가</th><th>등락률</th><th class="col-hide">RSI14</th>
+        <th>종목</th><th>시그널</th><th>현재가</th><th>등락률</th><th class="col-hide">RSI14${term('rsi', 'RSI14')}</th>
       </tr></thead>
       <tbody>${rows.map(({ it, hits }) => `<tr>
         <td><span class="nm">${esc(it.name)}</span><span class="cd">${esc(it.short)}</span></td>
@@ -991,8 +1001,8 @@
       { key: 'name', label: '종목', type: 'name' },
       { key: 'last', label: '현재가', type: 'price' },
       { key: 'chg_pct', label: '등락률', type: 'pct' },
-      { key: 'rsi14', label: 'RSI14', type: 'raw' },
-      { key: 'gap20_pct', label: '20일선', type: 'pct', hide: true },
+      { key: 'rsi14', label: 'RSI14', type: 'raw', term: 'rsi' },
+      { key: 'gap20_pct', label: '20일선', type: 'pct', hide: true, term: 'sma20' },
       { key: 'vol_ratio', label: '거래량', type: 'vol', hide: true },
       { key: 'tags', label: '시그널', type: 'tags', hide: true },
     ],
@@ -1000,9 +1010,9 @@
       { key: 'name', label: '종목', type: 'name' },
       { key: 'last', label: '현재가', type: 'price' },
       { key: 'chg_pct', label: '등락률', type: 'pct' },
-      { key: 'rsi14', label: 'RSI14', type: 'raw' },
-      { key: 'gap20_pct', label: '20일선', type: 'pct', hide: true },
-      { key: 'high_52w_gap_pct', label: '52주 고점', type: 'pct', hide: true },
+      { key: 'rsi14', label: 'RSI14', type: 'raw', term: 'rsi' },
+      { key: 'gap20_pct', label: '20일선', type: 'pct', hide: true, term: 'sma20' },
+      { key: 'high_52w_gap_pct', label: '52주 고점', type: 'pct', hide: true, term: 'drawdown' },
     ],
   };
 
@@ -1075,7 +1085,7 @@
       if (c.type === 'tags') return `<th class="${c.hide ? 'col-hide' : ''}">${esc(c.label)}</th>`;
       const on = sort.key === c.key;
       const ar = on ? `<span class="ar">${sort.dir < 0 ? '▼' : '▲'}</span>` : '';
-      return `<th class="${(on ? 'is-sorted ' : '') + (c.hide ? 'col-hide' : '')}" data-key="${c.key}">${esc(c.label)}${ar}</th>`;
+      return `<th class="${(on ? 'is-sorted ' : '') + (c.hide ? 'col-hide' : '')}" data-key="${c.key}">${esc(c.label)}${c.term ? term(c.term, c.label) : ''}${ar}</th>`;
     }).join('');
 
     const body = rows.map((it) => {
@@ -1156,7 +1166,7 @@
           <span class="earn__dday ${dd != null && dd <= 7 ? 'is-soon' : ''}">${badge}</span>
         </div>
         <p class="earn__date">${md(e.date)}<span class="sep"></span>${esc(e.code)}</p>
-        <p class="earn__sur">직전 서프라이즈 <b class="${cls(sur)}">${sur == null ? '–' : pct(sur)}</b></p>
+        <p class="earn__sur"><span>직전 서프라이즈${term('surprise', '실적 서프라이즈')}</span><b class="${cls(sur)}">${sur == null ? '–' : pct(sur)}</b></p>
       </article>`;
     }).join('');
     const near = list[0];
@@ -1210,8 +1220,8 @@
     </div>`;
     };
     wrap.innerHTML = `<div class="kf kf--head">
-      <span class="kf__name">종목</span><span class="kf__chg">등락</span><span class="kf__val--f">외국인 5일</span>
-      <span class="kf__val--i">기관 5일</span><span class="kf__trend">5일 흐름</span><span class="kf__streaks">연속</span>
+      <span class="kf__name">종목</span><span class="kf__chg">등락</span><span class="kf__val--f">외국인 5일${term('krflow', '외국인 5일 수급')}</span>
+      <span class="kf__val--i">기관 5일${term('krflow', '기관 5일 수급')}</span><span class="kf__trend">5일 흐름</span><span class="kf__streaks">연속</span>
     </div>${rows.map(item).join('')}`;
     if (meta) meta.textContent = `${k.as_of ? md(k.as_of) + ' 기준' : ''} · 네이버 금융`;
   }
@@ -1576,6 +1586,7 @@
       const json = await res.json();
       if (!json || (!json.indices && !json.money_flow)) throw new Error('데이터 형식 불일치');
       state.data = json;
+      window.MARKET_DATA = json;
       notice('');
       renderAll();
       mountWidgets();

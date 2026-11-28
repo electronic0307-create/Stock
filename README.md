@@ -26,6 +26,10 @@ GitHub Pages + GitHub Actions 30분 배치 + TradingView 무료 위젯 + lightwe
 - **글로벌 머니 플로우 8자산** — 나스닥100 · 반도체지수 · 원/달러 · 미 10년물 · WTI · 금 · 비트코인 · 달러인덱스와
   24개 관측값 스파크라인.
 - **헤드라인 10건 + TradingView 경제 캘린더** — 캘린더는 라이트/다크 테마를 따라갑니다.
+- **용어 해설 (?)** — 지표 이름 옆의 작은 `(?)`를 누르면 그 자리에서 카드가 열립니다.
+  **이게 뭔가요 / 숫자 읽는 법 / 현재 상태**(market.json의 지금 값) 세 블록으로 보여주고, 바깥 클릭·ESC·닫기 버튼으로 닫습니다.
+  CNN 공포·탐욕, VIX, 나스닥100 20일선, 원/달러, 미 10년물, 하이일드 스프레드, Put/Call, 예탁금·신용융자·담보융자·반대매매, 실적 서프라이즈,
+  메모리 현물가, 국내 수급, 52주 낙폭, RSI14, 볼린저밴드, 20일선·60일선 19종. 모바일에서는 바텀시트로 열립니다.
 
 ### 반도체 · 스크리너
 
@@ -131,6 +135,7 @@ python -m http.server 8000       # http://localhost:8000
 index.html                 화면 (마켓 홈 / 반도체·스크리너 / 계산기)
 assets/app.css             테마 (라이트 기본 · 다크 토글, CSS 변수)
 assets/app.js              데이터 로드 · 지수 전환 · 차트 · 표 · 비교 차트 · 관심종목 · 계산기
+assets/glossary.js         지표 용어 해설 사전 + 팝오버(바텀시트) — 값은 app.js가 넘긴 market.json
 vendor/lightweight-charts  Apache-2.0, v4.1.3 (CDN 장애 대비 로컬 보관)
 data/market.json           배치 산출물 (개인 데이터 없음)
 scripts/fetch_market.py    데이터 수집기 (키 없이 동작)

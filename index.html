@@ -167,7 +167,7 @@
 
       <section class="card mem" aria-label="메모리 현물가">
         <div class="cardhead">
-          <h2 class="cardhead__title">메모리 현물가 <span class="cardhead__unit">DRAM · NAND 현물가 (USD)</span></h2>
+          <h2 class="cardhead__title">메모리 현물가 <button type="button" class="term" data-term="memory_spot" aria-haspopup="dialog" aria-expanded="false" aria-label="메모리 현물가 설명 보기"><span aria-hidden="true">?</span></button> <span class="cardhead__unit">DRAM · NAND 현물가 (USD)</span></h2>
           <span class="cardhead__meta" id="mem-meta">–</span>
         </div>
         <div class="mem__cols">
@@ -186,7 +186,7 @@
 
       <section class="card krflow" aria-label="국내 수급 외국인·기관 5거래일">
         <div class="cardhead">
-          <h2 class="cardhead__title">국내 수급 <span class="cardhead__unit">외국인 · 기관 5거래일</span></h2>
+          <h2 class="cardhead__title">국내 수급 <button type="button" class="term" data-term="krflow" aria-haspopup="dialog" aria-expanded="false" aria-label="외국인·기관 5일 수급 설명 보기"><span aria-hidden="true">?</span></button> <span class="cardhead__unit">외국인 · 기관 5거래일</span></h2>
           <span class="cardhead__meta" id="krflow-meta">–</span>
         </div>
         <div class="krflow__body" id="kr-flows"></div>
@@ -202,7 +202,7 @@
 
       <section class="card dd" aria-label="52주 고점 대비 낙폭">
         <div class="cardhead">
-          <h2 class="cardhead__title">52주 고점 대비 낙폭 <span class="cardhead__unit">종가 기준</span></h2>
+          <h2 class="cardhead__title">52주 고점 대비 낙폭 <button type="button" class="term" data-term="drawdown" aria-haspopup="dialog" aria-expanded="false" aria-label="52주 고점 대비 낙폭 설명 보기"><span aria-hidden="true">?</span></button> <span class="cardhead__unit">종가 기준</span></h2>
           <span class="cardhead__meta" id="dd-meta">–</span>
         </div>
         <div class="dd__body" id="drawdown"></div>
@@ -214,6 +214,13 @@
           <span class="cardhead__meta" id="signal-meta">–</span>
         </div>
         <div class="signals__chips" id="signal-chips"></div>
+        <p class="glossbar" aria-label="지표 뜻 보기">
+          <span class="glossbar__label">지표 읽기</span>
+          <button type="button" class="term term--link" data-term="rsi" aria-haspopup="dialog" aria-expanded="false" aria-label="RSI14 설명 보기">RSI14</button>
+          <button type="button" class="term term--link" data-term="bollinger" aria-haspopup="dialog" aria-expanded="false" aria-label="볼린저밴드 설명 보기">볼린저밴드</button>
+          <button type="button" class="term term--link" data-term="sma20" aria-haspopup="dialog" aria-expanded="false" aria-label="20일선 설명 보기">20일선</button>
+          <button type="button" class="term term--link" data-term="sma60" aria-haspopup="dialog" aria-expanded="false" aria-label="60일선 설명 보기">60일선</button>
+        </p>
         <div class="signals__body" id="signal-table"></div>
       </section>
 
@@ -365,6 +372,7 @@
 
 <noscript><div class="wrap"><p>이 화면은 JavaScript가 필요합니다.</p></div></noscript>
 <script src="vendor/lightweight-charts.standalone.production.js"></script>
+<script src="assets/glossary.js" defer></script>
 <script src="assets/app.js" defer></script>
 </body>
 </html>
