@@ -28,7 +28,7 @@ import re
 import sys
 import time
 import xml.etree.ElementTree as ET
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -118,6 +118,29 @@ CHART_SETS: List[Tuple[str, str, str]] = [
     ("USDKRW", "KRW=X", "원/달러"),
     ("QQQ", "QQQ", "QQQ"),
     ("NVDA", "NVDA", "NVIDIA"),
+    ("MU", "MU", "마이크론"),
+    ("TSM", "TSM", "TSMC"),
+    ("AMD", "AMD", "AMD"),
+]
+
+# 실적 발표 예정일·직전 EPS 서프라이즈를 조회할 종목 (실제 조회값만 담는다)
+EARNINGS_DEFS: List[Dict[str, str]] = [
+    {"sym": "NVDA", "name": "NVIDIA", "short": "NVDA", "market": "NASDAQ"},
+    {"sym": "AVGO", "name": "브로드컴", "short": "AVGO", "market": "NASDAQ"},
+    {"sym": "MU", "name": "마이크론", "short": "MU", "market": "NASDAQ"},
+    {"sym": "TSM", "name": "TSMC", "short": "TSM", "market": "NYSE"},
+    {"sym": "ASML", "name": "ASML", "short": "ASML", "market": "NASDAQ"},
+    {"sym": "AMD", "name": "AMD", "short": "AMD", "market": "NASDAQ"},
+    {"sym": "LRCX", "name": "램리서치", "short": "LRCX", "market": "NASDAQ"},
+    {"sym": "005930.KS", "name": "삼성전자", "short": "005930", "market": "KOSPI"},
+    {"sym": "000660.KS", "name": "SK하이닉스", "short": "000660", "market": "KOSPI"},
+]
+
+# 국내 수급(외국인·기관 최근 5거래일)을 조회할 종목 — 코스피 지수는 따로 조회한다
+KR_FLOW_STOCKS: List[Dict[str, str]] = [
+    {"code": "005930", "name": "삼성전자"},
+    {"code": "000660", "name": "SK하이닉스"},
+    {"code": "042700", "name": "한미반도체"},
 ]
 
 # 글로벌 자산 8종 (자산 배분·머니 무브 파악용)
@@ -562,6 +585,227 @@ def fetch_news(queries: List[Tuple[str, str]], limit: int = 10) -> Tuple[List[Di
             errors.append(f"뉴스({topic}) 실패: {type(e).__name__}: {e}")
     items = sorted(seen.values(), key=lambda x: x.get("published") or "", reverse=True)[:limit]
     return items, ("; ".join(errors) if errors and not items else None)
+
+
+# ---------------------------------------------------------------------------
+# 4-b. 실적 일정(Yahoo) · 국내 수급(네이버 금융)
+# ---------------------------------------------------------------------------
+
+def _num_or_none(v: Any) -> Optional[float]:
+    """NaN/None 을 None 으로. 표시용 숫자는 소수 2자리."""
+    if v is None:
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    if math.isnan(f) or math.isinf(f):
+        return None
+    return round(f, 2)
+
+
+def fetch_earnings(defs: List[Dict[str, str]], today: Optional[date] = None
+                   ) -> Tuple[List[Dict[str, Any]], List[str]]:
+    """다음 실적 발표 예정일과 직전 분기 EPS 서프라이즈(%)
+
+    yfinance earnings_dates 를 쓴다. 예정일이 확인되지 않은 종목은 추정하지 않고 제외한다.
+    """
+    warns: List[str] = []
+    out: List[Dict[str, Any]] = []
+    today = today or datetime.now(KST).date()
+    try:
+        import yfinance as yf
+    except Exception as e:  # pragma: no cover
+        return [], [f"yfinance 미설치: {e}"]
+
+    for d in defs:
+        try:
+            tk = yf.Ticker(d["sym"])
+            rows: List[Tuple[Any, Any]] = []
+            try:
+                ed = tk.earnings_dates
+                if ed is not None and len(ed):
+                    rows = [(idx, row) for idx, row in ed.iterrows()]
+            except Exception as e:
+                warns.append(f"{d['short']} earnings_dates 실패: {type(e).__name__}")
+
+            nxt: Optional[Tuple[str, Any]] = None
+            last: Optional[Tuple[str, Any]] = None
+            for idx, row in rows:
+                try:
+                    dt = idx.to_pydatetime()
+                except Exception:
+                    continue
+                dstr = dt.strftime("%Y-%m-%d")
+                rep = row.get("Reported EPS")
+                has_rep = rep is not None and rep == rep  # NaN 아님
+                if not has_rep:
+                    if nxt is None and dt.date() >= today:
+                        nxt = (dstr, row)
+                elif last is None:
+                    last = (dstr, row)
+
+            if nxt is None:  # 예정일이 아직 없으면 캘린더로 보조 확인
+                try:
+                    cal = tk.calendar or {}
+                    for x in (cal.get("Earnings Date") or []):
+                        if hasattr(x, "strftime") and x >= today:
+                            nxt = (x.strftime("%Y-%m-%d"), {})
+                            break
+                except Exception:
+                    pass
+            if nxt is None:
+                warns.append(f"{d['short']} 다음 실적일 미확인")
+                continue
+
+            out.append({
+                "code": d["short"],
+                "sym": d["sym"],
+                "name": d["name"],
+                "market": d["market"],
+                "date": nxt[0],
+                "d_day": (datetime.strptime(nxt[0], "%Y-%m-%d").date() - today).days,
+                "eps_est": _num_or_none(nxt[1].get("EPS Estimate")),
+                "last_date": last[0] if last else None,
+                "last_surprise": _num_or_none(last[1].get("Surprise(%)")) if last else None,
+                "last_eps": _num_or_none(last[1].get("Reported EPS")) if last else None,
+                "last_est": _num_or_none(last[1].get("EPS Estimate")) if last else None,
+                "source": "Yahoo Finance earnings_dates",
+            })
+        except Exception as e:
+            warns.append(f"{d['short']} 실적 조회 실패: {type(e).__name__}")
+
+    out.sort(key=lambda x: x["date"])
+    return out, warns
+
+
+NAVER_MOBILE_HEADERS = {
+    "User-Agent": ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+                   "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"),
+    "Referer": "https://m.stock.naver.com/",
+    "Accept": "application/json",
+}
+
+
+def _parse_int(s: Any) -> Optional[int]:
+    """'+2,554,942' → 2554942 (부호 유지)."""
+    if s is None:
+        return None
+    t = re.sub(r"[^0-9+\-]", "", str(s))
+    if t in ("", "+", "-"):
+        return None
+    try:
+        return int(t)
+    except ValueError:
+        return None
+
+
+def _streak(vals: List[Optional[int]]) -> Optional[Dict[str, Any]]:
+    """최신→과거 순 방향 값에서 같은 부호가 이어진 일수."""
+    if not vals or vals[0] is None:
+        return None
+    v0 = vals[0]
+    if v0 == 0:
+        return {"dir": "flat", "n": 0}
+    sign = 1 if v0 > 0 else -1
+    n = 0
+    for v in vals:
+        if v is None:
+            break
+        if (v > 0 and sign > 0) or (v < 0 and sign < 0):
+            n += 1
+        else:
+            break
+    return {"dir": "buy" if sign > 0 else "sell", "n": n}
+
+
+def _flow_block(code: str, name: str, unit: str, days: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """days: 최신 → 과거 순 거래일 목록."""
+    f = [d.get("foreign") for d in days]
+    i = [d.get("inst") for d in days]
+    fv = [x for x in f if x is not None]
+    iv = [x for x in i if x is not None]
+    return {
+        "code": code,
+        "name": name,
+        "unit": unit,
+        "days": days,
+        "foreign_sum": sum(fv) if fv else None,
+        "inst_sum": sum(iv) if iv else None,
+        "foreign_streak": _streak(f),
+        "inst_streak": _streak(i),
+    }
+
+
+def fetch_kr_flows(trade_dates: List[str]) -> Tuple[Optional[Dict[str, Any]], List[str]]:
+    """네이버 금융에서 코스피·주요 종목의 최근 5거래일 외국인·기관 순매수를 실제 조회.
+
+    trade_dates 는 yfinance 코스피 일봉 날짜(오래된 → 최신)를 그대로 쓴다.
+    실패한 날짜·종목은 값을 만들지 않고 빼둔다.
+    """
+    warns: List[str] = []
+    dates = [d for d in trade_dates if d][-5:]
+
+    # --- 코스피 지수 (억원) ---
+    market: Optional[Dict[str, Any]] = None
+    days: List[Dict[str, Any]] = []
+    for ds in dates:
+        try:
+            j = http_json(f"https://m.stock.naver.com/api/index/KOSPI/trend?bizdate={ds.replace('-', '')}",
+                          NAVER_MOBILE_HEADERS, timeout=12)
+            days.append({
+                "date": ds,
+                "foreign": _parse_int(j.get("foreignValue")),
+                "inst": _parse_int(j.get("institutionalValue")),
+                "personal": _parse_int(j.get("personalValue")),
+            })
+        except Exception as e:
+            warns.append(f"코스피 수급 {ds} 실패: {type(e).__name__}")
+    if days:
+        market = _flow_block("KOSPI", "코스피", "억원", list(reversed(days)))
+
+    # --- 주요 종목 (주) ---
+    stocks: List[Dict[str, Any]] = []
+    for st in KR_FLOW_STOCKS:
+        try:
+            j = http_json(f"https://m.stock.naver.com/api/stock/{st['code']}/integration",
+                          NAVER_MOBILE_HEADERS, timeout=12)
+            rows = j.get("dealTrendInfos") or []
+            sd: List[Dict[str, Any]] = []
+            hold = None
+            for r in rows[:5]:
+                bd = str(r.get("bizdate") or "")
+                if len(bd) != 8:
+                    continue
+                sd.append({
+                    "date": f"{bd[:4]}-{bd[4:6]}-{bd[6:]}",
+                    "foreign": _parse_int(r.get("foreignerPureBuyQuant")),
+                    "inst": _parse_int(r.get("organPureBuyQuant")),
+                })
+                if hold is None:
+                    hr = str(r.get("foreignerHoldRatio") or "").replace("%", "").strip()
+                    hold = _num_or_none(hr)
+            if not sd:
+                warns.append(f"{st['name']} 수급 데이터 없음")
+                continue
+            blk = _flow_block(st["code"], st["name"], "주", sd)
+            blk["hold_ratio"] = hold
+            stocks.append(blk)
+        except Exception as e:
+            warns.append(f"{st['name']} 수급 실패: {type(e).__name__}")
+
+    if not market and not stocks:
+        return None, warns or ["네이버 금융 응답 없음"]
+
+    all_dates = [d["date"] for d in (market["days"] if market else [])] + \
+                [d["date"] for s in stocks for d in s["days"]]
+    return {
+        "as_of": max(all_dates) if all_dates else None,
+        "source": "네이버 금융 (m.stock.naver.com)",
+        "market": market,
+        "stocks": stocks,
+        "trading_days": len(dates),
+    }, warns
 
 
 # ---------------------------------------------------------------------------
@@ -1041,10 +1285,26 @@ def main() -> int:
     temp = compute_market_temp(fng_cnn, fng_crypto, macro_block, indices)
     briefing = build_briefing(temp, macro_block, indices, sectors, semi, fng_cnn, money_flow)
 
+    # --- 6-5b. 실적 일정 · 국내 수급 ----------------------------------------
+    earnings, ewarn = fetch_earnings(EARNINGS_DEFS, now.date())
+    warnings.extend(ewarn)
+    note("실적 발표 일정 (Yahoo)", bool(earnings),
+         f"{len(earnings)}종목" + (f" · {ewarn[-1]}" if ewarn else ""))
+
+    kp_idx = prices.get("^KS11")
+    kr_flows, kwarn = fetch_kr_flows((kp_idx or {}).get("dates", [])[-5:])
+    warnings.extend(kwarn)
+    if kr_flows:
+        note("국내 수급 (네이버 금융)", True,
+             f"코스피 {'/'.join(d['date'][5:] for d in (kr_flows.get('market') or {}).get('days', [])) or '–'} · "
+             f"종목 {len(kr_flows.get('stocks', []))}개")
+    else:
+        note("국내 수급 (네이버 금융)", False, (kwarn[-1] if kwarn else "수집 실패"))
+
     # --- 6-6. 저장 ---------------------------------------------------------
     as_of = now.isoformat(timespec="seconds")
     payload = {
-        "schema": 2,
+        "schema": 3,
         "generated_at": as_of,
         "as_of": as_of,
         "stale_after_min": 90,
@@ -1061,6 +1321,8 @@ def main() -> int:
         "news": news,
         "sectors": sectors,
         "screener": screener,
+        "earnings": earnings,
+        "kr_flows": kr_flows,
         "indices": indices,
         "semi": semi,
         "indices_list": [it for it in items if it.get("group") in ("index", "etf")],

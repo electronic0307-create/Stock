@@ -61,6 +61,11 @@
         <p class="lede__note" id="home-note"></p>
       </div>
 
+      <section class="pinbar" id="pinbar" aria-label="내 관심종목" hidden>
+        <span class="pinbar__label">내 관심</span>
+        <div class="pinbar__items" id="pinbar-items"></div>
+      </section>
+
       <div class="tape" id="tape" role="group" aria-label="지수 선택"></div>
 
       <section class="card chartcard" aria-label="메인 차트">
@@ -144,6 +149,22 @@
         </div>
       </div>
 
+      <section class="card earncard" aria-label="다가오는 실적 발표 일정">
+        <div class="cardhead">
+          <h2 class="cardhead__title">실적 D-Day</h2>
+          <span class="cardhead__meta" id="earn-meta">–</span>
+        </div>
+        <div class="earn" id="earnings"></div>
+      </section>
+
+      <section class="card krflow" aria-label="국내 수급 외국인·기관 5거래일">
+        <div class="cardhead">
+          <h2 class="cardhead__title">국내 수급 <span class="cardhead__unit">외국인 · 기관 5거래일</span></h2>
+          <span class="cardhead__meta" id="krflow-meta">–</span>
+        </div>
+        <div class="krflow__body" id="kr-flows"></div>
+      </section>
+
       <section class="card sectors" aria-label="밸류체인 섹터 등락">
         <div class="cardhead">
           <h2 class="cardhead__title">밸류체인 섹터</h2>
@@ -171,6 +192,22 @@
           <span class="cardhead__meta" id="table-meta">–</span>
         </div>
         <div class="tablecard__scroll" id="stock-table"></div>
+        <p class="tablehint" id="stock-hint">☆를 누르면 마켓 홈 상단 <b>내 관심</b>에 고정됩니다. 이 브라우저에만 저장됩니다.</p>
+      </section>
+
+      <section class="card cmp" aria-label="상대강도 비교">
+        <div class="cardhead cardhead--wrap">
+          <h2 class="cardhead__title">상대강도 비교 <span class="cardhead__unit">수익률 %</span></h2>
+          <span class="cardhead__meta" id="cmp-meta">최대 4종목</span>
+          <div class="ranges ranges--cmp" id="cmp-ranges" role="group" aria-label="비교 기간">
+            <button type="button" data-crange="1m">1개월</button>
+            <button type="button" data-crange="3m" class="is-on">3개월</button>
+            <button type="button" data-crange="6m">6개월</button>
+          </div>
+        </div>
+        <div class="chips cmp__chips" id="cmp-chips" role="group" aria-label="비교 종목"></div>
+        <div class="chartbox chartbox--cmp" id="cmp-chart"></div>
+        <div class="legend legend--cmp" id="cmp-legend"></div>
       </section>
 
       <section class="card chartcard" aria-label="일봉 차트">

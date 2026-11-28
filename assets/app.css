@@ -682,12 +682,170 @@ main { padding-bottom: 8px; }
 .foot { margin-top: 44px; border-top: 1px solid var(--border); padding: 16px 0 30px; }
 .foot p { font-size: 11px; color: var(--muted); }
 
+/* ------------------------------------------------------------- pin / star */
+.pinbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 7px 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pinbar::-webkit-scrollbar { display: none; }
+.pinbar__label {
+  flex: none;
+  padding-left: 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.pinbar__items { display: flex; gap: 6px; min-width: 0; }
+.pinchip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 5px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--hover);
+  white-space: nowrap;
+  cursor: pointer;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.pinchip:hover { border-color: var(--border); }
+.pinchip__name { color: var(--text-2); }
+.pinchip b { font-weight: 600; }
+
+.tbl td:first-child .star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin: 0 2px 0 -5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--faint);
+  cursor: pointer;
+  vertical-align: -6px;
+}
+.tbl td:first-child .star svg { width: 13px; height: 13px; }
+.tbl td:first-child .star:hover { color: var(--warn); }
+.tbl td:first-child .star.is-on { color: var(--warn); }
+.tablehint { margin: 0 16px 12px; font-size: 10.5px; color: var(--muted); }
+.tablehint b { font-weight: 600; color: var(--text-2); }
+
+/* ------------------------------------------------------------- 실적 D-Day */
+.earncard { margin-bottom: 12px; padding-bottom: 14px; }
+.earn { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; padding: 2px 16px 0; }
+.earn__item {
+  min-width: 0;
+  padding: 9px 10px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--card);
+}
+.earn__top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.earn__name {
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.earn__dday {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--badge);
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.earn__dday.is-soon { background: var(--up-soft); color: var(--up); }
+.earn__date {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 10.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.earn__date .sep { width: 2px; height: 2px; }
+.earn__sur { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-top: 5px; font-size: 10px; color: var(--faint); }
+.earn__sur b { font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ------------------------------------------------------------- 국내 수급 */
+.krflow { margin-top: 12px; padding-bottom: 10px; }
+.krflow__body { padding: 0 16px; }
+.kf {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 66px 104px 104px 60px 128px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border-soft);
+  font-size: 12px;
+}
+.kf:first-child { border-top: 0; }
+.kf--head {
+  padding: 2px 0 6px;
+  border-top: 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.kf--head span { text-align: right; }
+.kf--head .kf__name { text-align: left; }
+.kf__name { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kf__name small { margin-left: 5px; font-size: 10px; color: var(--faint); }
+.kf__chg { text-align: right; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.kf__val { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kf__val.up { color: var(--up); }
+.kf__val.down { color: var(--down); }
+.kf__trend { display: flex; flex-direction: column; gap: 2px; }
+.kf__strip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px; }
+.kf__strip i { height: 5px; border-radius: 1px; background: var(--hover); }
+.kf__strip i.up { background: var(--up); }
+.kf__strip i.down { background: var(--down); }
+.kf__streaks { display: flex; flex-direction: column; gap: 1px; text-align: right; }
+.kf__st { font-size: 10px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ------------------------------------------------------- 상대강도 비교 */
+.cardhead__unit { margin-left: 5px; font-size: 11px; font-weight: 400; color: var(--muted); }
+.cmp { margin-top: 12px; padding: 0 16px 14px; }
+.cmp .cardhead { padding: 15px 0 0; }
+.cmp__chips { padding: 2px 0 10px; }
+.chartbox--cmp { height: 300px; }
+.legend--cmp { padding-top: 10px; }
+.legend--cmp b { font-weight: 600; }
+.cmp__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  font-size: 12px;
+  color: var(--muted);
+}
+
 /* -------------------------------------------------------------- responsive */
 @media (max-width: 1180px) {
   .flows { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pulse { grid-template-columns: 236px minmax(0, 1fr); gap: 20px; }
   .breadth { gap: 14px; }
   .pill__chg { font-size: 11px; }
+  .earn { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 @media (max-width: 1040px) {
@@ -700,6 +858,7 @@ main { padding-bottom: 8px; }
   .calc--wide { grid-column: auto; }
   .fields--three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .calc__out { grid-template-columns: minmax(0, 1fr); }
+  .earn { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 820px) {
@@ -759,6 +918,7 @@ main { padding-bottom: 8px; }
   .ranges { margin-left: auto; }
   .chartbox--main { height: 288px; }
   .chartbox--semi { height: 280px; }
+  .chartbox--cmp { height: 236px; }
   .legend { gap: 4px 12px; font-size: 10.5px; padding-top: 8px; }
 
   .pulse { padding: 16px 14px; }
@@ -799,6 +959,30 @@ main { padding-bottom: 8px; }
   .calc { padding: 0 14px 14px; }
   .fields, .fields--three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .foot { margin-top: 32px; }
+
+  .pinbar { padding: 6px 8px; }
+  .pinchip { padding: 4px 8px; font-size: 11px; }
+  .earncard { padding-bottom: 12px; }
+  .earn { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 2px 14px 0; }
+  .earn__item { padding: 8px 9px 9px; }
+  .krflow__body { padding: 0 14px; }
+  .kf {
+    grid-template-columns: minmax(0, 1fr) 80px 80px;
+    grid-template-areas: "name f i" "st f i";
+    gap: 2px 8px;
+  }
+  .kf .kf__name { grid-area: name; }
+  .kf .kf__val--f { grid-area: f; }
+  .kf .kf__val--i { grid-area: i; }
+  .kf .kf__streaks { grid-area: st; flex-direction: row; gap: 8px; justify-content: flex-start; }
+  .kf .kf__chg, .kf .kf__trend { display: none; }
+  .kf--head { grid-template-columns: minmax(0, 1fr) 80px 80px; grid-template-areas: "name f i"; }
+  .kf--head .kf__chg, .kf--head .kf__trend, .kf--head .kf__streaks { display: none; }
+  .cmp { padding: 0 14px 12px; }
+  .cmp .cardhead { padding-top: 13px; }
+  .cmp__chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .cmp__chips::-webkit-scrollbar { display: none; }
+  .tablehint { margin-left: 14px; margin-right: 14px; }
 }
 
 @media (max-width: 420px) {
