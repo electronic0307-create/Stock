@@ -195,9 +195,9 @@
      ================================================================== */
   const TAPE = [
     { code: 'SPX', key: 'spx', name: 'S&P 500', badge: 'S&P' },
-    { code: 'ES', key: 'es_f', name: 'S&P500 선물', badge: 'ES' },
+    { code: 'ES', key: 'es_f', name: 'S&P 선물', badge: 'ES' },
     { code: 'NDX', key: 'ndx', name: '나스닥100', badge: 'NDX' },
-    { code: 'NQ', key: 'nq_f', name: '나스닥100 선물', badge: 'NQ' },
+    { code: 'NQ', key: 'nq_f', name: '나스닥 선물', badge: 'NQ' },
     { code: 'SOX', key: 'sox', name: '필라 반도체', badge: 'SOX' },
     { code: 'KOSPI', key: 'kospi', name: '코스피', badge: 'KOSPI' },
     { code: 'KOSDAQ', key: 'kosdaq', name: '코스닥', badge: 'KOSDAQ' },
@@ -575,14 +575,22 @@
       : '<span class="ins__cell flat">–</span>');
     box.innerHTML = `<div class="ins__row ins__row--head">
         <span class="ins__name">종목</span><span class="ins__cell">장내 매수</span>
-        <span class="ins__cell">장내 매도</span><span class="ins__cell">순액</span><span class="ins__date">최근</span>
-      </div>` + rows.map((it) => `<div class="ins__row">
-        <span class="ins__name">${esc(it.name)}<small>${esc(it.code)}</small></span>
+        <span class="ins__cell">장내 매도</span><span class="ins__cell">순액</span>
+        <span class="ins__who">최근 거래</span><span class="ins__date">최근일</span>
+      </div>` + rows.map((it) => {
+      const last = (it.recent || [])[0];
+      const who = last
+        ? `${esc(last.insider)} · ${last.code === 'P' ? '매수' : '매도'} ${sharesTxt(last.shares)}`
+        : '공시만 있음';
+      return `<div class="ins__row">
+        <span class="ins__name">${esc(it.name)}${it.code && it.code !== it.name ? `<small>${esc(it.code)}</small>` : ''}</span>
         ${cell(it.buys, it.buy_shares, 'up')}
         ${cell(it.sells, it.sell_shares, 'down')}
         <span class="ins__cell ins__net ${cls(it.net_value)}">${moneyTxt(it.net_value)}</span>
+        <span class="ins__who">${who}</span>
         <span class="ins__date">${md(it.last_date)}</span>
-      </div>`).join('');
+      </div>`;
+    }).join('');
     if (meta) meta.textContent = `최근 ${k.window_days}일 · SEC Form 4`;
   }
 

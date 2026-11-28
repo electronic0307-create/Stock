@@ -890,7 +890,7 @@ main { padding-bottom: 8px; }
 .ins__body { padding: 0 16px; }
 .ins__row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 118px 118px 96px 54px;
+  grid-template-columns: minmax(0, 1fr) 118px 118px 100px minmax(0, 1.55fr) 60px;
   align-items: center;
   gap: 10px;
   padding: 7px 0;
@@ -905,6 +905,7 @@ main { padding-bottom: 8px; }
 .ins__cell { text-align: right; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .ins__cell small { margin-left: 5px; font-size: 9.5px; font-weight: 400; color: var(--faint); }
 .ins__net { font-weight: 600; }
+.ins__who { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ins__date { text-align: right; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* ------------------------------------------------------- 52주 고점 대비 낙폭 */
@@ -921,6 +922,7 @@ main { padding-bottom: 8px; }
 }
 .dd__row:first-child { border-top: 0; }
 .dd__row--head { padding: 2px 0 6px; border-bottom: 1px solid var(--border); font-size: 10.5px; color: var(--muted); }
+.dd__row--head .dd__track { background: none; }
 .dd__row--head .dd__val, .dd__row--head .dd__rec { text-align: right; }
 .dd__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dd__name small { margin-left: 5px; font-size: 10px; color: var(--faint); }
@@ -1085,7 +1087,7 @@ main { padding-bottom: 8px; }
   .mem__row { grid-template-columns: minmax(0, 1fr) 64px 56px; gap: 8px; font-size: 11.5px; }
   .ins__body { padding: 0 14px; }
   .ins__row { grid-template-columns: minmax(0, 1fr) 86px 86px 62px; gap: 8px; }
-  .ins__row .ins__date { display: none; }
+  .ins__row .ins__date, .ins__row .ins__who { display: none; }
   .ins__cell small { margin-left: 3px; }
   .dd__body { padding: 0 14px; }
   .dd__row { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 58px; gap: 9px; }
