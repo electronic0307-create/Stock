@@ -36,9 +36,12 @@ GitHub Pages(무료) + GitHub Actions 30분 배치 + TradingView 무료 위젯 +
    git push -u origin main
    ```
 
-2. 저장소 **Settings → Pages → Build and deployment → Source**를 **GitHub Actions**로 설정합니다.
-3. **Actions** 탭에서 `update-market-and-deploy`를 한 번 수동 실행(`Run workflow`).
-4. `https://<계정>.github.io/<저장소>/` 가 열리고, 이후 30분마다 자동 갱신됩니다.
+2. **워크플로 파일 추가** — 이 저장소는 GitHub App 권한 때문에 `.github/workflows/` 를 자동으로 푸시할 수 없습니다.
+   저장소 웹에서 **Add file → Create new file** → 이름에 `.github/workflows/update-market.yml` 을 입력하고,
+   이 저장소의 `docs/update-market.yml` 내용을 그대로 붙여 넣어 커밋하세요. (또는 GitHub App에 `Workflows` 권한을 주면 자동 푸시 가능)
+3. 저장소 **Settings → Pages → Build and deployment → Source**를 **GitHub Actions**로 설정합니다.
+4. **Actions** 탭에서 `update-market-and-deploy`를 한 번 수동 실행(`Run workflow`).
+5. `https://<계정>.github.io/<저장소>/` 가 열리고, 이후 30분마다 자동 갱신됩니다.
 
 선택: **Settings → Secrets and variables → Actions**에 `FRED_API_KEY`, `ECOS_API_KEY`를 넣으면
 미 10년물이 FRED 값으로, 한은 기준금리가 ECOS 실측값으로 바뀝니다(없으면 재무부 CSV + 수동값 표기).
@@ -86,6 +89,7 @@ data/market.json           배치 산출물 (개인 데이터 없음)
 scripts/fetch_market.py    데이터 수집기 (키 없이 동작)
 .github/workflows/…        30분 갱신 + Pages 배포
 robots.txt                 검색엔진 차단
+docs/update-market.yml     Pages 배포 워크플로 사본(웹 UI 에 붙여넣기용)
 ```
 
 ## 면책
